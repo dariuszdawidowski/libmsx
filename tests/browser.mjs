@@ -59,6 +59,19 @@ try {
             .evaluate((audio) => audio.duration)
         assert.ok(Math.abs(duration - 4954406 / 44100) < 0.001)
         console.log('Rendered WAV duration', duration)
+        const wet = await page.locator('audio').getAttribute('src')
+        await page.click('#dry')
+        await page.waitForFunction(
+            () =>
+                document
+                    .querySelector('p')
+                    .textContent.includes('Effects bypassed'),
+            null,
+            { timeout: 60000 },
+        )
+        assert.notEqual(await page.locator('audio').getAttribute('src'), wet)
+        await page.click('#render')
+        assert.equal(await page.locator('audio').getAttribute('src'), wet)
     }
     console.log('Chrome smoke test passed')
 } finally {

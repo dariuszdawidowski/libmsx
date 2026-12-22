@@ -11,3 +11,8 @@ export {
     type ProcessorOptions,
     type RenderOptions,
 } from './renderer.js'
+export {
+    createEffect,
+    type AudioEffect,
+    type EffectSettings,
+} from './effects.js'

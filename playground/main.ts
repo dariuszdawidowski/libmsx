@@ -1,17 +1,39 @@
 const form = document.querySelector('form')!,
     output = document.querySelector('pre')!
 const render = document.querySelector<HTMLButtonElement>('#render')!,
+    dry = document.querySelector<HTMLButtonElement>('#dry')!,
     player = document.querySelector('audio')!,
     download = document.querySelector('a')!
 const statusLine = document.querySelector('p')!
 let worker: Worker | undefined
+const mixes = new Map<boolean, { url: string; frames: number }>()
+function selectMix(effects: boolean) {
+    const mix = mixes.get(effects)
+    if (!mix) return
+    const time = player.currentTime
+    player.pause()
+    player.src = download.href = mix.url
+    player.currentTime = time
+    download.download = effects ? 'libmsx-mix.wav' : 'libmsx-dry.wav'
+    player.hidden = download.hidden = false
+    statusLine.textContent =
+        (effects ? 'Project effects' : 'Effects bypassed') +
+        ' · ' +
+        mix.frames.toLocaleString('en') +
+        ' frames · 44.1 kHz · 24-bit stereo'
+}
+
 function reset() {
     worker?.terminate()
-    if (download.href) URL.revokeObjectURL(download.href)
+    for (const mix of mixes.values()) URL.revokeObjectURL(mix.url)
+    mixes.clear()
+    render.disabled = dry.disabled = false
+    render.textContent = 'Render WAV'
+    dry.textContent = 'Render without effects'
     player.pause()
     player.removeAttribute('src')
     player.load()
-    player.hidden = download.hidden = render.hidden = true
+    player.hidden = download.hidden = dry.hidden = render.hidden = true
     statusLine.textContent = ''
 }
 form.onsubmit = (event) => {
@@ -24,28 +46,37 @@ form.onsubmit = (event) => {
     })
     worker.onerror = (event) => {
         statusLine.textContent = event.message
-        render.hidden = true
+        dry.hidden = render.hidden = true
     }
     worker.onmessage = ({ data }) => {
         if (data.status) output.textContent = data.status
-        if (data.error) statusLine.textContent = data.error
+        if (data.error) {
+            statusLine.textContent = data.error
+            render.disabled = dry.disabled = false
+        }
         if (data.report) {
             output.textContent = data.report
-            render.hidden = false
+            dry.hidden = render.hidden = false
         }
         if (data.audio) {
-            player.src = download.href = URL.createObjectURL(data.audio)
-            player.hidden = download.hidden = false
-            statusLine.textContent =
-                data.frames.toLocaleString('en') +
-                ' frames · 44.1 kHz · 24-bit stereo'
-            worker?.terminate()
+            mixes.set(data.effects, {
+                url: URL.createObjectURL(data.audio),
+                frames: data.frames,
+            })
+            if (data.effects) render.textContent = 'Mix with effects'
+            else dry.textContent = 'Mix without effects'
+            render.disabled = dry.disabled = false
+            selectMix(data.effects)
+            if (mixes.size === 2) worker?.terminate()
         }
     }
     worker.postMessage({ file })
 }
-render.onclick = () => {
-    render.hidden = true
+function requestMix(effects: boolean) {
+    if (mixes.has(effects)) return selectMix(effects)
+    render.disabled = dry.disabled = true
     statusLine.textContent = 'Rendering stereo WAV…'
-    worker?.postMessage({})
+    worker?.postMessage({ effects })
 }
+render.onclick = () => requestMix(true)
+dry.onclick = () => requestMix(false)

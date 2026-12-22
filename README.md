@@ -1,14 +1,16 @@
 # libmsx
 
 A TypeScript music library for Node.js 22.12+ and modern browsers using ESM.
-Version 0.2.0 sequences MIDI, plays SFZ voices into stereo PCM, mixes audio
-tracks and buses and renders offline WAV. No audio device is required.
+Version 0.2.1 sequences MIDI, plays SFZ voices into stereo PCM, mixes audio
+tracks and buses, applies [insert effects](docs/formats.md#insert-effects) and renders offline WAV. No audio device is required.
 
 ## Quick start
 
 From a checkout, run `npm ci` and `npm run build`. Use `npm run dev` for the
 Vite project inspector. Enter a project URL, choose **Inspect**, then **Render WAV**
-to listen to or download the finished mix. The optional local Off Center
+to listen to or download the finished mix. Choose **Render without effects**
+for a dry comparison. After both renders, switch between the two cached
+files at the current position. The player pauses when switching. The optional local Off Center
 session is excluded from Git and npm.
 
 ```ts
@@ -61,3 +63,17 @@ See the [API guide](docs/api.md), [project format](docs/formats.md#toml-project-
 - `npm pack` builds the ESM entries and declarations and creates a local archive.
 
 MIT. See LICENSE. Source recordings and instrument banks are not distributed.
+
+## DSP benchmark
+
+Run `npm run benchmark` with the local Off Center session, or
+`npm run benchmark -- path/to/project.toml` with your own project.
+The benchmark removes project inserts in memory and compares the same section
+with a fixed five-effect master chain on and off. It measures three passes per
+mode at 48 kHz and 128 frames per call, warming up for up to 20 seconds of
+audio and timing the following 20 seconds or the remaining duration.
+The mean and p99 wall times are milliseconds per block. The mean budget
+percentage compares wall time with the 2.667 ms audio deadline. Process CPU
+is CPU time divided by the equivalent audio duration, expressed as a percentage
+of one core. Loading, processor preparation, WAV encoding and device I/O are
+excluded. These offline measurements cannot predict phone touch latency.

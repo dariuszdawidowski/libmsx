@@ -36,7 +36,7 @@ metadata fields title, artist, album, genre, description and copyright are optio
 nonempty strings. Optional seed is an unsigned 32-bit integer used for region selection.
 Writers always emit `format = "libmsx"` before `version = 1`. Readers accept
 earlier v1 files without the marker and reject other format names.
-Only version 1 is accepted. Unknown fields, including effects and quantization, fail
+Only version 1 is accepted. Unknown fields, including quantization, fail
 validation. Saving preserves data semantics, not comments or original formatting.
 
 IDs match `[A-Za-z][A-Za-z0-9_-]*`, are case-sensitive and unique across
@@ -62,6 +62,62 @@ routing must be acyclic. Omitting bus means master.
 Relative resources resolve against the referring document. Absolute local paths
 are supported in Node. Browser paths are URLs relative to the parent document.
 Use a provider with access restrictions when reading untrusted projects.
+
+## Insert effects
+
+Use an ordered array of tables named `effect` on any track, bus or master.
+The following example uses the same master settings as the benchmark.
+
+```toml
+[[master.effect]]
+type = "equalizer"
+frequency = 3500
+gain = 0.8
+q = 0.8
+
+[[master.effect]]
+type = "compressor"
+threshold = -18
+ratio = 2.5
+attack = 25
+release = 150
+makeup = 3
+
+[[master.effect]]
+type = "saturation"
+drive = 0.1
+
+[[master.effect]]
+type = "stereoWidth"
+width = 1.15
+
+[[master.effect]]
+type = "softClipper"
+gain = 3
+ceiling = -1
+knee = 3
+```
+
+Replace `[[master.effect]]` with `[[track.kick.effect]]` or `[[bus.drums.effect]]`
+for a local insert. Every effect accepts `bypass = true` (default false). Type
+is required. Other parameters are optional. Values in parentheses are defaults.
+
+| Type | Parameters and ranges |
+|---|---|
+| compressor | threshold −96..0 dBFS (−18), ratio 1..100 (3), attack 0..1000 ms (10), release 0..5000 ms (120), makeup −24..24 dB (0) |
+| equalizer | frequency 10..96000 Hz (1000), gain −24..24 dB (0), q 0.1..20 (1) |
+| saturation | drive 0..1 (0.25), zero is neutral |
+| stereoWidth | width 0..2 (1), zero is mono, one preserves the input |
+| softClipper | input gain −24..24 dB (0), ceiling −24..0 dBFS (−1), knee depth 0..24 dB below ceiling (3) |
+
+The equalizer is one peaking biquad per insert. Frequency must be strictly
+below half the rendering sample rate. The compressor links both channels using
+the larger absolute input and a smoothed peak detector. Attack and release
+are exponential time constants. Saturation is a symmetric, non-oversampled
+waveshaper and may introduce aliasing. Stereo width scales the side component.
+It cannot create stereo separation from mono. The clipper bends the signal
+toward its sample ceiling. A zero knee clips directly. It does not measure
+inter-sample peaks. Place it last with master gain at 0 dB for peak control.
 
 ## MIDI
 

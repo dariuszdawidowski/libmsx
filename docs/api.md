@@ -1,7 +1,7 @@
 # API and ownership
 
 The root exports all data modules. Independent entry points are midi, sfz, wav,
-samples, resources and project under libmsx/. Platform adapters are available
+samples, resources, effects and project under libmsx/. Platform adapters are available
 from libmsx/node and libmsx/web. Vite builds ESM and tsc emits declarations.
 
 ## Project lifecycle
@@ -101,7 +101,7 @@ const bytes = WavCodec.encode({ sample: pcm, bitDepth: 24 })
   Stealing and choke cuts are immediate. Very abrupt cuts may click.
 - The full mix and WAV encoding are in memory. Rendering uses synchronous CPU
   work after loading. The playground runs it in a worker to keep the UI responsive.
-  There is no live transport, effect chain, automatic quantization or stem batch
+  There is no live transport, automatic quantization or stem batch
   export in this version.
 
 ## PCM blocks
@@ -124,3 +124,42 @@ durationFrames is allowed for tails. meter(id) exposes linear peakLeft, peakRigh
 rmsLeft and rmsRight for the most recent block, defaulting to master. The returned
 meter object is reused. stolenVoices counts pool replacements. Drop the processor
 when done to release its own references to decoded samples.
+
+## DSP and bypass
+
+```ts
+song.bus('drums').effect = [{ type: 'compressor', threshold: -16, ratio: 2 }]
+song.master.effect = [
+    { type: 'saturation', drive: 0.15, bypass: true },
+    { type: 'softClipper', gain: 2, ceiling: -1 }
+]
+const dry = await song.renderToBuffer({ effects: false })
+const wet = await song.renderToBuffer()
+```
+
+Inserts run in declaration order on the summed stereo input of each strip,
+before its gain and balance. An empty or omitted chain leaves the signal unchanged.
+The processor builds fresh state for each enabled insert. A bypassed insert is
+omitted at preparation time. Pass effects: false to processor, render or
+renderToBuffer to skip all inserts while retaining mixer settings and pan law.
+Change settings before creating the next processor. For file syntax and defaults
+see [insert effects](formats.md#insert-effects).
+
+```ts
+import { createEffect } from 'libmsx/effects'
+
+const eq = createEffect({
+    sampleRate: 48000,
+    effect: { type: 'equalizer', frequency: 120, gain: 2, q: 0.7 }
+})
+const left = new Float32Array(128)
+const right = new Float32Array(128)
+eq.process(left, right, 128)
+eq.reset()
+```
+
+AudioEffect exposes latencyFrames, process(left, right, frames) and reset().
+Processing modifies the specified prefix in place. Reset clears filter and detector
+history. All five built-ins use zero lookahead. processor.latencyFrames reports
+the longest insert path in frames, currently zero. This excludes block delivery,
+device latency, filter phase response and time spent computing the audio.

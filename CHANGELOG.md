@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.1
+
+- Added zero-lookahead compressor, saturation, soft clipper, stereo width
+  and peaking EQ with per-insert and global bypass and latency reporting.
+- Added a Node DSP benchmark and cached wet/dry WAV previews in the playground.
 
 - Added configurable mono pan law for the engine, project master and offline renders.
 

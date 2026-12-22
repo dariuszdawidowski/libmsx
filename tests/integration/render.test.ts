@@ -294,3 +294,23 @@ it('resolves render, project and engine pan laws in order, leaving stereo unchan
     )
     await engine.dispose()
 })
+
+it('routes inserts through track, bus and master in order with exact bypass', async () => {
+    const { song } = await setup('<region> key=60', [on(0)], [0.25])
+    const dry = await song.renderToBuffer()
+    song.track('keys').effect = [{ type: 'stereoWidth', width: 0 }]
+    song.bus('a').effect = [{ type: 'compressor', ratio: 1, makeup: 6 }]
+    song.master.effect = [{ type: 'softClipper', ceiling: -18, knee: 0 }]
+    expect((await song.processor()).latencyFrames).toBe(0)
+    const wet = await song.renderToBuffer()
+    expect(wet.channels[0][0]).toBeCloseTo(10 ** (-18 / 20), 6)
+    expect(wet.channels[0]).toEqual(wet.channels[1])
+    expect((await song.renderToBuffer({ effects: false })).channels).toEqual(
+        dry.channels,
+    )
+    song.master.effect[0].bypass = true
+    expect((await song.renderToBuffer()).channels[1][0]).toBeCloseTo(
+        0.125 * 10 ** 0.3,
+        6,
+    )
+})

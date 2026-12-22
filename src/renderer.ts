@@ -15,6 +15,7 @@ export interface AudioOptions {
     panLaw?: PanLaw
 }
 export interface ProcessorOptions extends AudioOptions {
+    effects?: boolean
     tracks?: string[]
 }
 export interface RenderOptions extends ProcessorOptions {
@@ -68,6 +69,9 @@ export class AudioProcessor {
     private frame = 0
     private mixer: Mixer
     private sampler: Sampler
+    get latencyFrames() {
+        return this.mixer.latencyFrames
+    }
     get position() {
         return this.frame
     }
@@ -92,7 +96,13 @@ export class AudioProcessor {
         for (const id of options.tracks ?? [])
             if (!Object.hasOwn(data.track, id))
                 throw Error('Unknown track ' + id)
-        this.mixer = new Mixer(data, blockSize, options.tracks)
+        this.mixer = new Mixer(
+            data,
+            blockSize,
+            sampleRate,
+            options.effects ?? true,
+            options.tracks,
+        )
         this.sampler = new Sampler(polyphony)
         let duration = 0
         for (const t of midi?.tracks ?? [])

@@ -6,6 +6,7 @@ export default defineConfig({
             entry: Object.fromEntries(
                 [
                     'index',
+                    'effects',
                     'midi',
                     'sfz',
                     'samples',

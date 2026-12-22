@@ -1,6 +1,6 @@
 {
   "name": "libmsx",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "license": "MIT",
   "files": [
@@ -63,6 +63,10 @@
     "./web": {
       "types": "./dist/web.d.ts",
       "import": "./dist/web.js"
+    },
+    "./effects": {
+      "types": "./dist/effects.d.ts",
+      "import": "./dist/effects.js"
     }
   },
   "types": "./dist/index.d.ts",
@@ -75,6 +79,7 @@
     "test:integration": "vitest run tests/integration",
     "test:regression": "vitest run tests/regression",
     "prepack": "npm run build",
-    "test:browser": "npm run build && node tests/browser.mjs"
+    "test:browser": "npm run build && node tests/browser.mjs",
+    "benchmark": "npm run build && node examples/benchmark.mjs"
   }
 }

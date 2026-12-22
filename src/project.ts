@@ -1,9 +1,11 @@
+import { validateEffect, type EffectSettings } from './effects.js'
 import { checkPanLaw, type PanLaw } from './pan.js'
 export type { PanLaw } from './pan.js'
 import { parse, stringify } from 'smol-toml'
 import { read, write, type FileOptions } from './resources.js'
 import type { TimePosition } from './time.js'
 export interface MixerSettings {
+    effect?: EffectSettings[]
     name?: string
     gain?: number
     pan?: number
@@ -113,8 +115,18 @@ function validate(data: unknown, file: string) {
         else str(v, 'project.' + k)
     const tracks = table(root.track, 'track'),
         buses = table(root.bus ?? {}, 'bus')
-    const fields = ['name', 'gain', 'pan', 'mute', 'solo', 'bus']
+    const fields = ['name', 'gain', 'pan', 'mute', 'solo', 'bus', 'effect']
     function mixer(t: Table, key: string) {
+        if ('effect' in t) {
+            if (!Array.isArray(t.effect))
+                fail(key + '.effect', 'expected an array of tables')
+            t.effect.forEach((effect, index) =>
+                validateEffect(
+                    effect,
+                    file + ': ' + key + '.effect[' + index + ']',
+                ),
+            )
+        }
         if ('name' in t) str(t.name, key + '.name')
         if ('gain' in t) num(t.gain, key + '.gain', -120, 24, false)
         if ('pan' in t) num(t.pan, key + '.pan', -1, 1, false)
@@ -131,6 +143,7 @@ function validate(data: unknown, file: string) {
         const master = table(root.master, 'master', [
             ...fields.slice(0, 4),
             'panLaw',
+            'effect',
         ])
         mixer(master, 'master')
         if ('panLaw' in master)

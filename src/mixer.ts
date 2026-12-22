@@ -1,6 +1,9 @@
+import { createEffect, type AudioEffect } from './effects.js'
 import type { MixerSettings, ProjectData } from './project.js'
 
 export class Strip {
+    readonly effects: AudioEffect[] = []
+    latencyFrames = 0
     readonly left: Float32Array
     readonly right: Float32Array
     readonly meter = { peakLeft: 0, peakRight: 0, rmsLeft: 0, rmsRight: 0 }
@@ -23,6 +26,8 @@ export class Strip {
         this.right.fill(0, 0, n)
     }
     flush(n: number, left: Float32Array, right: Float32Array) {
+        for (const effect of this.effects)
+            effect.process(this.left, this.right, n)
         let pl = 0,
             pr = 0,
             sl = 0,
@@ -47,8 +52,15 @@ export class Strip {
 // Project validation rejects cycles before the routing graph is compiled.
 export class Mixer {
     readonly strips = new Map<string, Strip>()
+    readonly latencyFrames: number
     private order: Strip[]
-    constructor(data: ProjectData, size: number, selection?: string[]) {
+    constructor(
+        data: ProjectData,
+        size: number,
+        sampleRate: number,
+        enabled: boolean,
+        selection?: string[],
+    ) {
         const master = new Strip(data.master ?? {}, size)
         this.strips.set('master', master)
         const buses = data.bus ?? {}
@@ -89,6 +101,38 @@ export class Mixer {
             )
         }
         this.order = [...this.strips.values()].reverse()
+        if (enabled)
+            for (const [id, strip] of this.strips) {
+                for (const [i, settings] of (
+                    strip.settings.effect ?? []
+                ).entries()) {
+                    if (settings.bypass) continue
+                    try {
+                        strip.effects.push(
+                            createEffect({
+                                effect: { ...settings },
+                                sampleRate,
+                            }),
+                        )
+                    } catch (error) {
+                        throw Error(
+                            id + '.effect[' + i + ']: ' + String(error),
+                            { cause: error },
+                        )
+                    }
+                }
+            }
+        // Strips are ordered upstream first. Parallel routes contribute their maximum delay.
+        for (const strip of this.order) {
+            for (const effect of strip.effects)
+                strip.latencyFrames += effect.latencyFrames
+            if (strip.output)
+                strip.output.latencyFrames = Math.max(
+                    strip.output.latencyFrames,
+                    strip.latencyFrames,
+                )
+        }
+        this.latencyFrames = master.latencyFrames
     }
     clear(n: number) {
         for (const strip of this.order) strip.clear(n)

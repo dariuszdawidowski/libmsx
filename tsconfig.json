@@ -1,12 +1,12 @@
 {
-    "compilerOptions": {
-        "target": "ES2022",
-        "lib": ["ES2022"],
-        "module": "NodeNext",
-        "strict": true,
-        "verbatimModuleSyntax": true,
-        "types": ["node"],
-        "skipLibCheck": true
-    },
-    "include": ["src", "tests", "vite.config.ts"]
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "NodeNext",
+    "strict": true,
+    "verbatimModuleSyntax": true,
+    "types": ["node"],
+    "skipLibCheck": true
+  },
+  "include": ["src", "tests", "vite.config.ts"]
 }

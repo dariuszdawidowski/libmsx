@@ -97,3 +97,35 @@ it('ignores a previous held note and retains the actual release at the exclusive
   expect(clip.events.map((item) => item.event.tick)).toEqual([1, 400])
   expect(clip.events[1].event).toMatchObject({ velocity: 80 })
 })
+
+it('shuffles linked layers without replacement, including seeks and round transitions', () => {
+  const keys = ['a', 'b', 'fill']
+  const order = (track: string, patterns: string[], seed = 33) =>
+    new Generator({ bank, track, seed, sequence: { patterns, shuffle: 'band' } })
+  const drums = order('drums', keys)
+  const bass = order('bass', ['b', 'fill', 'a'])
+  const choices = Array.from({ length: 300 }, (_, i) => drums.pick({ bar: 2 * i + 1 }))
+  for (let i = 0; i < choices.length; i += 3) expect(new Set(choices.slice(i, i + 3)).size).toBe(3)
+  for (let i = choices.length - 1; i >= 0; i--) {
+    if (i > 0) expect(choices[i]).not.toBe(choices[i - 1])
+    expect(drums.pick({ bar: 2 * i + 2 })).toBe(choices[i])
+    expect(bass.pick({ bar: 2 * i + 1 })).toBe(keys[(keys.indexOf(choices[i]) + 1) % 3])
+  }
+  const other = order('drums', keys, 34)
+  expect(choices.some((id, i) => other.pick({ bar: 2 * i + 1 }) !== id)).toBe(true)
+  expect(() => layer({ patterns: keys, shuffle: 'band', weights: [1, 1, 1] })).toThrow(/shuffle/)
+})
+
+it('rejects mismatched sequence lengths in a shared shuffle group', () => {
+  const track = { midi: 0, instrument: 'kit.sfz' }
+  expect(
+    () =>
+      new ProjectDocument({
+        version: 1,
+        project: { midi: 'a.mid' },
+        track: { a: track, b: track },
+        pattern: { x: { track: 0, bars: 1 }, y: { track: 0, bars: 1 } },
+        generator: { a: { patterns: ['x', 'y'], shuffle: 'band' }, b: { patterns: ['x'], shuffle: 'band' } },
+      }),
+  ).toThrow(/generator.b.shuffle/)
+})

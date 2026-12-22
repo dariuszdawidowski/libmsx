@@ -16,7 +16,10 @@ piano pan. Solo the echo or room bus to hear just that return. The project is
 [examples/dub.msx](examples/dub.msx) and leaves the original mix untouched.
 
 Choose **Endless radio → Inspect → Play** to try [pattern sequencing](docs/api.md#pattern-sequencing).
-The [radio example](examples/radio.msx) uses the same local assets. Each inspection
+The [radio example](examples/radio.msx) combines the local assets with
+[three additional MIDI themes](examples/radio-variations.mid). Six four-bar sections
+play in shuffled order. Bass, chords, leads and drum breaks change together
+while the hi-hat takes vary independently. Each inspection
 chooses a fresh seed. The session displays the current phrases and keeps playing
 past the 16-bar export preview. Stop and Play repeat the same take.
 

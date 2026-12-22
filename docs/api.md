@@ -395,8 +395,8 @@ Tail seconds extend processing, including subsequent generated notes.
 For generated projects, seed precedence is play (before preparation), load,
 project, engine, then a fresh unsigned 32-bit session seed. Read song.seed
 to reproduce a take. The random seed is not saved automatically. Set
-project.seed to persist a choice. Sampling variations and phrase choices are
-independent per track. A fixed seed and identical inputs reproduce the same
+project.seed to persist a choice. Phrase choices use independent track seeds unless a shared shuffle group is configured.
+Sampling variations remain independent per track. A fixed seed and identical inputs reproduce the same
 take across live playback, offline processing and exports. Asking for a
 phrase never advances any cursor. The result includes its ID, one-based
 startBar, bars and detached channel events in absolute project ticks.

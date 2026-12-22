@@ -321,6 +321,13 @@ fillEvery = 8
   nonnegative number per entry with a finite positive sum. Zero disables a
   choice. All phrases in a layer, including the fill, must have equal length.
   Different layers can run at different lengths.
+- Set `shuffle = "band"` on related layers to shuffle their lists together.
+  The name is arbitrary. Each list position corresponds to one section.
+  Group members require equal list lengths, phrase lengths and change intervals.
+  Every position plays once per round and adjacent rounds never repeat the same
+  position for lists longer than one. Two positions alternate. A pattern
+  repeated at different positions (such as a rest) may still sound twice.
+  Shuffle excludes weights and periodic fills on the same layer.
 - ChangeEvery holds each choice for a whole number of bars, defaulting to
   one phrase. Fill and fillEvery are a pair. The fill replaces the last phrase
   of each interval. Both intervals must be positive multiples of the phrase

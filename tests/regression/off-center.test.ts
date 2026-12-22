@@ -54,6 +54,14 @@ describe.skipIf(!existsSync(root + 'Off-Center-SFZ.mid'))('Off Center', () => {
     const engine = new MusicEngine()
     try {
       const song = await engine.load({ file: 'examples/radio.msx', seed: 1994 })
+      const sections = Array.from({ length: 6 }, (_, i) => song.phrase({ track: 'bass', bar: i * 4 + 1 }).id)
+      expect(new Set(sections).size).toBe(6)
+      const take = song.generate({ bars: 24 })
+      for (const [index, track] of song.tracks.entries()) {
+        const notes = take.tracks[index + 1].notes
+        expect(notes.length).toBeGreaterThan(0)
+        expect(notes.every((n) => song.instruments.get(track)!.keys[n.note].length > 0)).toBe(true)
+      }
       const midi = MidiFile.parse(song.generate().encode())
       expect(midi.ppq).toBe(32640)
       expect(midi.tracks.map((t) => t.name)).toEqual([undefined, ...song.tracks])

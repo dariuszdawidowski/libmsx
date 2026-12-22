@@ -247,12 +247,26 @@ function validate(data: unknown, file: string) {
     if ('startBar' in pattern) num(pattern.startBar, key + '.startBar', 1, 1000000)
     num(pattern.bars, key + '.bars', 1, 1024)
   }
+  const groups = new Map<string, string>()
   for (const [id, value] of Object.entries(layers)) {
     const key = 'generator.' + id
     if (!Object.hasOwn(tracks, id) || !('instrument' in (tracks[id] as Table)))
       fail(key, 'requires an instrument track')
-    const seq = table(value, key, ['patterns', 'weights', 'changeEvery', 'fill', 'fillEvery'])
-    validateSequence(seq as unknown as Sequence, bank as Record<string, Pattern>, file + ': ' + key)
+    const seq = table(value, key, [
+      'patterns',
+      'weights',
+      'changeEvery',
+      'fill',
+      'fillEvery',
+      'shuffle',
+    ]) as unknown as Sequence
+    const bars = validateSequence(seq, bank as Record<string, Pattern>, file + ': ' + key)
+    if (seq.shuffle) {
+      const layout = [seq.patterns.length, bars, seq.changeEvery ?? bars].join('/')
+      if (groups.has(seq.shuffle) && groups.get(seq.shuffle) !== layout)
+        fail(key + '.shuffle', 'group needs matching pattern count, bars and changeEvery')
+      groups.set(seq.shuffle, layout)
+    }
   }
   routing(data as ProjectData, file)
 }

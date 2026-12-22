@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Added synchronized shuffle groups and six contrasting sections in Endless radio,
+  including three new MIDI themes, reed and pad parts.
+
 ## 0.6.0
 
 - Added optional pattern banks and per-track sequences to project format v1.

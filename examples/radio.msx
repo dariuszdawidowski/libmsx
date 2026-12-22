@@ -1,7 +1,7 @@
 mimetype = "application/msx+toml"
 version = 1
 
-# The clock, instrumentation and all phrases come from the optional Off Center assets.
+# Off Center provides the clock and instruments. The second SMF adds three new four-bar themes.
 [project]
 title = "Endless radio"
 midi = "Off-Center/Off-Center-SFZ.mid"
@@ -48,42 +48,223 @@ midi = 6
 instrument = "Off-Center/Instruments/06-Vibes.sfz"
 gain = -3
 
-# Two-bar drum phrases retain the drummer's microtiming.
-[pattern.kickA]
+[track.reed]
+midi = 7
+instrument = "Off-Center/Instruments/07-Reed.sfz"
+gain = -3
+send = [{ bus = "echo", gain = -14 }]
+
+[track.pad]
+midi = 8
+instrument = "Off-Center/Instruments/08-Pad.sfz"
+gain = -5
+
+[[bus.echo.effect]]
+type = "delay"
+time = 517.24
+feedback = 0.26
+mix = 1
+
+# Every column is one arrangement. Shared shuffle keeps the harmony and drum breaks together.
+# Pocket, bridge, half-time, brass, after-hours, hook. Silence is intentional.
+[pattern.rest]
+track = 1
+bars = 4
+
+[pattern.kickPocket]
 track = 1
 startBar = 5
-bars = 2
+bars = 4
 
-[pattern.kickB]
+[pattern.kickBridge]
 track = 1
-startBar = 7
-bars = 2
+startBar = 21
+bars = 4
 
-[pattern.kickFill]
+[pattern.kickHalf]
+midi = "radio-variations.mid"
 track = 1
-startBar = 11
-bars = 2
+startBar = 1
+bars = 4
+
+[pattern.kickBrass]
+midi = "radio-variations.mid"
+track = 1
+startBar = 5
+bars = 4
+
+[pattern.kickNight]
+midi = "radio-variations.mid"
+track = 1
+startBar = 9
+bars = 4
+
+[pattern.kickHook]
+track = 1
+startBar = 13
+bars = 4
 
 [generator.kick]
-patterns = ["kickA", "kickB"]
-weights = [3, 2]
-changeEvery = 4
-fill = "kickFill"
-fillEvery = 8
+shuffle = "band"
+patterns = ["kickPocket", "kickBridge", "kickHalf", "kickBrass", "kickNight", "kickHook"]
 
-[pattern.snareA]
+[pattern.snarePocket]
 track = 2
 startBar = 5
-bars = 2
+bars = 4
 
-[pattern.snareB]
+[pattern.snareBridge]
 track = 2
-startBar = 7
-bars = 2
+startBar = 21
+bars = 4
+
+[pattern.snareHalf]
+midi = "radio-variations.mid"
+track = 2
+startBar = 1
+bars = 4
+
+[pattern.snareBrass]
+midi = "radio-variations.mid"
+track = 2
+startBar = 5
+bars = 4
+
+[pattern.snareNight]
+midi = "radio-variations.mid"
+track = 2
+startBar = 9
+bars = 4
+
+[pattern.snareHook]
+track = 2
+startBar = 13
+bars = 4
 
 [generator.snare]
-patterns = ["snareA", "snareB"]
+shuffle = "band"
+patterns = ["snarePocket", "snareBridge", "snareHalf", "snareBrass", "snareNight", "snareHook"]
 
+[pattern.bassPocket]
+track = 4
+startBar = 5
+bars = 4
+
+[pattern.bassBridge]
+track = 4
+startBar = 21
+bars = 4
+
+[pattern.bassHalf]
+midi = "radio-variations.mid"
+track = 4
+startBar = 1
+bars = 4
+
+[pattern.bassBrass]
+midi = "radio-variations.mid"
+track = 4
+startBar = 5
+bars = 4
+
+[pattern.bassNight]
+midi = "radio-variations.mid"
+track = 4
+startBar = 9
+bars = 4
+
+[pattern.bassHook]
+track = 4
+startBar = 13
+bars = 4
+
+[generator.bass]
+shuffle = "band"
+patterns = ["bassPocket", "bassBridge", "bassHalf", "bassBrass", "bassNight", "bassHook"]
+
+[pattern.pianoPocket]
+track = 5
+startBar = 5
+bars = 4
+
+[pattern.pianoHalf]
+midi = "radio-variations.mid"
+track = 5
+startBar = 1
+bars = 4
+
+[pattern.pianoBrass]
+midi = "radio-variations.mid"
+track = 5
+startBar = 5
+bars = 4
+
+[generator.piano]
+shuffle = "band"
+patterns = ["pianoPocket", "rest", "pianoHalf", "pianoBrass", "rest", "rest"]
+
+[pattern.vibesPocket]
+track = 6
+startBar = 5
+bars = 4
+
+[pattern.vibesBridge]
+track = 6
+startBar = 21
+bars = 4
+
+[pattern.vibesHalf]
+midi = "radio-variations.mid"
+track = 6
+startBar = 1
+bars = 4
+
+[pattern.vibesNight]
+midi = "radio-variations.mid"
+track = 6
+startBar = 9
+bars = 4
+
+[generator.vibes]
+shuffle = "band"
+patterns = ["vibesPocket", "vibesBridge", "vibesHalf", "rest", "vibesNight", "rest"]
+
+[pattern.reedBrass]
+midi = "radio-variations.mid"
+track = 7
+startBar = 5
+bars = 4
+
+[pattern.reedHook]
+track = 7
+startBar = 13
+bars = 4
+
+[generator.reed]
+shuffle = "band"
+patterns = ["rest", "rest", "rest", "reedBrass", "rest", "reedHook"]
+
+[pattern.padBridge]
+track = 8
+startBar = 21
+bars = 4
+
+[pattern.padNight]
+midi = "radio-variations.mid"
+track = 8
+startBar = 9
+bars = 4
+
+[pattern.padHook]
+track = 8
+startBar = 13
+bars = 4
+
+[generator.pad]
+shuffle = "band"
+patterns = ["rest", "padBridge", "rest", "rest", "padNight", "padHook"]
+
+# Independent hi-hat takes keep familiar sections from returning verbatim.
 [pattern.hatsA]
 track = 3
 startBar = 5
@@ -94,55 +275,18 @@ track = 3
 startBar = 11
 bars = 2
 
-[generator.hihat]
-patterns = ["hatsA", "hatsB"]
-weights = [4, 1]
-
-# Keep melodic changes aligned to four-bar phrases.
-[pattern.bassA]
-track = 4
-startBar = 5
-bars = 4
-
-[pattern.bassB]
-track = 4
+[pattern.offbeat]
+midi = "radio-variations.mid"
+track = 3
 startBar = 9
-bars = 4
+bars = 2
 
-[generator.bass]
-patterns = ["bassA", "bassB"]
-weights = [3, 1]
-
-[pattern.pianoA]
-track = 5
-startBar = 5
-bars = 4
-
-[pattern.pianoB]
-track = 5
-startBar = 9
-bars = 4
-
-[generator.piano]
-patterns = ["pianoA", "pianoB"]
-weights = [1, 1]
-changeEvery = 8
-
-[pattern.vibesA]
-track = 6
-startBar = 5
-bars = 4
-
-[pattern.vibesB]
-track = 6
-startBar = 9
-bars = 4
-
-[pattern.break]
-track = 1
+[pattern.tight]
+midi = "radio-variations.mid"
+track = 3
 startBar = 1
-bars = 4
+bars = 2
 
-[generator.vibes]
-patterns = ["vibesA", "vibesB", "break"]
-weights = [2, 1, 2]
+[generator.hihat]
+patterns = ["hatsA", "hatsB", "offbeat", "tight"]
+weights = [3, 2, 2, 3]

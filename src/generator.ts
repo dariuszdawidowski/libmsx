@@ -14,6 +14,8 @@ export interface Sequence {
   patterns: string[]
   /** Relative weights opt into seeded selection. Without weights, play the list in order. */
   weights?: number[]
+  /** Layers with the same shuffle name play matching phrase indices once per round. */
+  shuffle?: string
   /** Hold each choice for this many bars. Defaults to the pattern length. */
   changeEvery?: number
   /** Substitute this pattern at the end of each fillEvery-bar interval. */
@@ -123,6 +125,11 @@ export function phrase(source: Event[], start: number, bars: number, sourcePPQ: 
 /** Validate a pattern sequence against the available phrase lengths. */
 export function validateSequence(s: Sequence, bank: Record<string, { bars: number }>, path: string) {
   if (!Array.isArray(s.patterns) || !s.patterns.length) throw Error(path + '.patterns: expected a nonempty array')
+  if (s.shuffle !== undefined) {
+    if (typeof s.shuffle !== 'string' || !s.shuffle.trim()) throw Error(path + '.shuffle: expected group name')
+    if (s.weights !== undefined || s.fill !== undefined || s.fillEvery !== undefined)
+      throw Error(path + '.shuffle: incompatible with weights or fills')
+  }
   const ids = s.fill === undefined ? s.patterns : [...s.patterns, s.fill]
   for (const id of ids)
     if (typeof id !== 'string' || !Object.hasOwn(bank, id)) throw Error(path + '.patterns: unknown pattern ' + id)
@@ -152,6 +159,8 @@ export class Generator {
   readonly bars: number
   private hash: number
   private total: number
+  private order: number[]
+  private round = -1
   private sequence: Sequence
 
   constructor({
@@ -168,8 +177,41 @@ export class Generator {
     this.bars = validateSequence(sequence, bank, 'generator.' + track)
     this.sequence = { ...sequence, patterns: [...sequence.patterns], weights: sequence.weights?.slice() }
     this.hash = integer(seed, 'seed', 0, 0xffffffff)
-    for (let i = 0; i < track.length; i++) this.hash = Math.imul(this.hash ^ track.charCodeAt(i), 16777619)
+    const key = sequence.shuffle ?? track
+    for (let i = 0; i < key.length; i++) this.hash = Math.imul(this.hash ^ key.charCodeAt(i), 16777619)
+    this.order = sequence.shuffle ? sequence.patterns.map((_, i) => i) : []
     this.total = sequence.weights?.reduce((a, b) => a + b, 0) ?? 0
+  }
+
+  private random(group: number) {
+    let x = this.hash + Math.imul(group + 1, 0x9e3779b9)
+    x = Math.imul(x ^ (x >>> 16), 0x7feb352d)
+    x = Math.imul(x ^ (x >>> 15), 0x846ca68b)
+    return ((x ^ (x >>> 16)) >>> 0) / 4294967296
+  }
+
+  private shuffled(group: number) {
+    const order = this.order,
+      n = order.length
+    // With two slots the only non-repeating sequence is strict alternation.
+    const round = n <= 2 ? 0 : Math.floor(group / n)
+    if (this.round !== round) {
+      this.round = round
+      for (let i = 0; i < n; i++) order[i] = i
+      for (let i = n - 1; i > 0; i--) {
+        const j = Math.floor(this.random(round * n + i) * (i + 1))
+        const temp = order[i]
+        order[i] = order[j]
+        order[j] = temp
+      }
+      // The first Fisher-Yates draw fixes the last slot. Read it directly for random seeks.
+      if (round > 0 && order[0] === Math.floor(this.random(round * n - 1) * n)) {
+        const temp = order[0]
+        order[0] = order[1]
+        order[1] = temp
+      }
+    }
+    return order[group % n]
   }
 
   /** Select the phrase covering the given one-based bar, including periodic fills. */
@@ -178,12 +220,9 @@ export class Generator {
     const index = integer(bar, 'bar', 1) - 1
     if (s.fillEvery && index % s.fillEvery >= s.fillEvery - this.bars) return s.fill!
     const group = Math.floor(index / (s.changeEvery ?? this.bars))
+    if (s.shuffle) return s.patterns[this.shuffled(group)]
     if (!s.weights) return s.patterns[group % s.patterns.length]
-    // Mix the absolute group rather than consuming mutable RNG state during playback.
-    let x = this.hash + Math.imul(group + 1, 0x9e3779b9)
-    x = Math.imul(x ^ (x >>> 16), 0x7feb352d)
-    x = Math.imul(x ^ (x >>> 15), 0x846ca68b)
-    let draw = (((x ^ (x >>> 16)) >>> 0) / 4294967296) * this.total
+    let draw = this.random(group) * this.total
     for (let i = 0; i < s.weights.length; i++) {
       draw -= s.weights[i]
       if (draw < 0) return s.patterns[i]

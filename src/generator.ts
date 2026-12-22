@@ -15,9 +15,19 @@ export interface Pattern {
   bars: number
 }
 
+/** One complete group setting effective from a one-based phrase boundary. */
+export interface Cue {
+  group: string
+  bar: number
+  section: number | 'auto'
+  intensity: number
+}
+
 /** One independently repeating layer, keyed by its destination project track ID. */
 export interface Sequence {
   patterns: string[]
+  /** Enter this shuffle layer at or above the given intensity, default zero. */
+  minIntensity?: number
   /** Repeating performance steps, one per phrase even while holding a selection. */
   cycle?: PhraseMode[]
   variation?: Variation
@@ -143,6 +153,11 @@ export function phrase(source: Event[], start: number, bars: number, sourcePPQ: 
 /** Validate a pattern sequence against the available phrase lengths. */
 export function validateSequence(s: Sequence, bank: Record<string, { bars: number }>, path: string) {
   validateVariation(s, path)
+  if (
+    s.minIntensity !== undefined &&
+    (!s.shuffle || !Number.isFinite(s.minIntensity) || s.minIntensity < 0 || s.minIntensity > 1)
+  )
+    throw Error(path + '.minIntensity requires shuffle and a value in 0..1')
   if (!Array.isArray(s.patterns) || !s.patterns.length) throw Error(path + '.patterns: expected a nonempty array')
   if (s.shuffle !== undefined) {
     if (typeof s.shuffle !== 'string' || !s.shuffle.trim()) throw Error(path + '.shuffle: expected group name')
@@ -173,7 +188,7 @@ export function validateSequence(s: Sequence, bank: Record<string, { bars: numbe
   return length
 }
 
-/** Random-access phrase selection. Each choice depends only on layer ID, seed and absolute phrase index. */
+/** Random-access phrase selection. Choices depend on the layer, seed, absolute phrase index and group cues. */
 export class Generator {
   readonly bars: number
   private hash: number
@@ -183,6 +198,39 @@ export class Generator {
   private order: number[]
   private round = -1
   private sequence: Sequence
+  private timeline: readonly Cue[] = []
+
+  /** Use the sorted cues for this layer's shuffle group. */
+  schedule({ cues }: { cues: readonly Cue[] }) {
+    const timeline: Cue[] = []
+    for (const cue of cues) {
+      if (cue.group !== this.sequence.shuffle) continue
+      if ((integer(cue.bar, 'cue.bar', 1) - 1) % this.bars) throw Error('Expected a phrase boundary')
+      if (cue.bar <= (timeline.at(-1)?.bar ?? 0)) throw Error('Expected strictly increasing cue bars')
+      if (cue.section !== 'auto') integer(cue.section, 'cue.section', 1, this.sequence.patterns.length)
+      if (!Number.isFinite(cue.intensity) || cue.intensity < 0 || cue.intensity > 1)
+        throw Error('Expected cue intensity in 0..1')
+      timeline.push({ ...cue })
+    }
+    this.timeline = timeline
+  }
+
+  private cue(bar: number) {
+    let lo = 0,
+      hi = this.timeline.length
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2)
+      if (this.timeline[mid].bar <= bar) lo = mid + 1
+      else hi = mid
+    }
+    return this.timeline[lo - 1]
+  }
+
+  /** Whether the layer passes the intensity threshold at this bar. */
+  active({ bar }: { bar: number }) {
+    integer(bar, 'bar', 1)
+    return (this.cue(bar)?.intensity ?? 1) >= (this.sequence.minIntensity ?? 0)
+  }
 
   constructor({
     sequence,
@@ -256,10 +304,18 @@ export class Generator {
       this.seed,
       ppq,
     )
-    const events = performance.select(id, slot).events.map(({ event }) => ({ ...event }))
+    const active = this.active({ bar })
+    const events = performance.select(id, slot, active).events.map(({ event }) => ({ ...event }))
     const progression = bank[id].harmony?.chords
     const chord = progression?.[((bar - 1) % this.bars) % progression.length]
-    return { id, startBar: slot * this.bars + 1, bars: this.bars, mode: performance.mode(slot), events, chord }
+    return {
+      id,
+      startBar: slot * this.bars + 1,
+      bars: this.bars,
+      mode: active ? performance.mode(slot) : ('rest' as const),
+      events,
+      chord,
+    }
   }
 
   /** Select the phrase covering the given one-based bar, including periodic fills. */
@@ -268,7 +324,10 @@ export class Generator {
     const index = integer(bar, 'bar', 1) - 1
     if (s.fillEvery && index % s.fillEvery >= s.fillEvery - this.bars) return s.fill!
     const group = Math.floor(index / (s.changeEvery ?? this.bars))
-    if (s.shuffle) return s.patterns[this.shuffled(group)]
+    if (s.shuffle) {
+      const section = this.cue(bar)?.section
+      return s.patterns[section && section !== 'auto' ? section - 1 : this.shuffled(group)]
+    }
     if (!s.weights) return s.patterns[group % s.patterns.length]
     let draw = this.random(group) * this.total
     for (let i = 0; i < s.weights.length; i++) {

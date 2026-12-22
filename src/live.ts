@@ -1,4 +1,4 @@
-import type { Clip } from './generator.js'
+import type { Clip, Cue } from './generator.js'
 import { AudioProcessor, type ProcessorOptions } from './renderer.js'
 import { TempoMap } from './time.js'
 import type { Event } from './midi.js'
@@ -8,6 +8,7 @@ import type { AudioSample } from './wav.js'
 
 /** Prepared assets cross the worklet boundary once. Shared buffers remain shared within the clone. */
 export interface LiveData {
+  cues?: readonly Cue[]
   patterns?: Record<string, Clip>
   data: ProjectData
   midi?: { ppq: number; tracks: { events: Event[] }[] }
@@ -20,6 +21,7 @@ export type Point = ReturnType<AudioProcessor['checkpoint']>
 export type State = 'playing' | 'paused' | 'stopped' | 'ended'
 export type Control = Pick<MixerSettings, 'gain' | 'pan' | 'mute' | 'solo'>
 export type Command =
+  | { type: 'schedule'; cues: readonly Cue[] }
   | { type: 'play' | 'seek'; point: Point }
   | { type: 'pause'; point?: Point }
   | { type: 'resume' | 'stop' | 'unloop' }
@@ -40,6 +42,7 @@ export function liveProcessor(plan: LiveData) {
     {
       document: { data },
       patterns: plan.patterns,
+      cues: plan.cues,
       midi: midi && map ? { tracks: midi.tracks, map } : undefined,
       instruments,
       sample: (id, region) => samples.get(id)!.get(region ?? '')!,
@@ -74,6 +77,9 @@ export class LivePlayer {
     if (c.type === 'play' || c.type === 'seek' || c.type === 'stop' || c.type === 'loop' || c.type === 'unloop')
       this.hits.length = 0
     switch (c.type) {
+      case 'schedule':
+        p.schedule(c.cues)
+        break
       case 'play':
       case 'seek':
         p.restore(c.point)

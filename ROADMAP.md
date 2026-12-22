@@ -10,7 +10,7 @@
 - 0.6 (implemented) — reusable MIDI phrases, ordered and weighted layers, periodic fills, continuous sequencing and finite MIDI export.
 - 0.7 (implemented) — generative arrangement rules, note probabilities and expressive variations.
 - 0.8 (implemented) — harmony, scales, chord progressions and compatibility constraints.
-- 0.9 — adaptive parameters, synchronized transitions and mobile performance checks.
+- 0.9 (implemented) — adaptive intensity, synchronized transitions and a mobile browser DSP check. Physical device validation remains open.
 - 1.0 — public API stabilization and npm release.
 
 Game assets, genre-specific choices and gameplay triggers belong to the host application.

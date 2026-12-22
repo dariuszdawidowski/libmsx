@@ -1,5 +1,5 @@
 import { Performance } from './variation.js'
-import { Generator, checkMeter, extractPattern, phrase, type Clip, type Sequence } from './generator.js'
+import { Generator, checkMeter, extractPattern, phrase, type Clip, type Cue, type Sequence } from './generator.js'
 import { integer } from './time.js'
 import { WebAudioBackend, type PlaybackOptions, type AudioBackend } from './backend.js'
 import { Transport, type LoopRange, type Key } from './transport.js'
@@ -43,6 +43,7 @@ export class Song {
   /** Include note transformations in newly prepared sessions and exports. Rest steps stay active. */
   variations = true
 
+  private cues: Cue[] = []
   private sessionSeed?: number
   private savedMidi?: Uint8Array
   private holds = new Map<string, Promise<void>>()
@@ -180,6 +181,7 @@ export class Song {
     return {
       data: structuredClone(this.arrangement()),
       patterns: this.bank,
+      cues: this.cues,
       midi: midi ? { ppq: midi.ppq, tracks: midi.tracks.map((t) => ({ events: t.events })) } : undefined,
       instruments,
       samples,
@@ -198,12 +200,52 @@ export class Song {
     return this.sessionSeed ?? this.document.data.project.seed ?? this.defaults.seed ?? 0
   }
 
+  /** Set a shuffle group at a phrase boundary. Omitted section resumes automatic selection.
+   * Intensity defaults to one. Returns the scheduled cue. Later calls at the same bar replace it.
+   */
+  adapt({
+    group,
+    section = 'auto',
+    intensity = 1,
+    bar,
+  }: {
+    group: string
+    section?: number | 'auto'
+    intensity?: number
+    bar?: number
+  }): Cue {
+    this.check()
+    const seq = Object.values(this.document.data.generator ?? {}).find((s) => s.shuffle === group)
+    if (!group || !seq || !this.midi) throw Error('Unknown shuffle group ' + group)
+    if (section !== 'auto') integer(section, 'section', 1, seq.patterns.length)
+    if (!Number.isFinite(intensity) || intensity < 0 || intensity > 1) throw Error('Expected intensity in 0..1')
+    const length = this.bank[seq.patterns[0]].bars
+    // Allow time for the message to reach the worklet before it selects a new clip.
+    const next = this.transport.nextPhrase({ bars: length })
+    const start = integer(bar ?? next, 'bar', next)
+    if ((start - 1) % length) throw Error('Expected a phrase boundary every ' + length + ' bars')
+    const cue = { group, section, intensity, bar: start }
+    const cues = [...this.cues.filter((c) => c.group !== group || c.bar !== start), cue].sort((a, b) => a.bar - b.bar)
+    this.transport.schedule(cues)
+    this.cues = cues
+    return { ...cue }
+  }
+
+  /** Discard session cues while stopped. Source project and MIDI remain unchanged. */
+  clearCues() {
+    this.check()
+    if (this.transport.state !== 'stopped') throw Error('Stop before clearing cues')
+    this.transport.schedule([])
+    this.cues = []
+  }
+
   /** Inspect a generated phrase at a one-based bar without moving the audio clock. Event ticks are absolute. */
   phrase({ track, bar }: { track: string; bar: number }) {
     this.check()
     const sequences = this.arrangement().generator
     if (!this.midi || !sequences || !Object.hasOwn(sequences, track)) throw Error('Unknown generator ' + track)
     const layer = new Generator({ sequence: sequences[track], bank: this.bank, track, seed: this.seed })
+    layer.schedule({ cues: this.cues })
     const phrase = layer.perform({ bar, bank: this.bank, ppq: this.midi.ppq })
     const base = (phrase.startBar - 1) * 4 * this.midi.ppq
     const channel = this.document.data.track[track].channel
@@ -232,11 +274,14 @@ export class Song {
       const events: Event[] = [{ type: 'trackName', tick: 0, text: id }]
       const sequence = data.generator && Object.hasOwn(data.generator, id) ? data.generator[id] : undefined
       const layer = sequence ? new Generator({ sequence, bank: this.bank, track: id, seed }) : undefined
+      layer?.schedule({ cues: this.cues })
       const performance = sequence ? new Performance(this.bank, sequence, id, seed, midi.ppq) : undefined
       for (let offset = 0; offset < bars; offset += layer?.bars ?? bars) {
         const base = offset * 4 * midi.ppq
         const remaining = bars - offset
-        const clip = layer ? performance!.select(layer.pick({ bar: offset + 1 }), offset / layer.bars) : undefined
+        const clip = layer
+          ? performance!.select(layer.pick({ bar: offset + 1 }), offset / layer.bars, layer.active({ bar: offset + 1 }))
+          : undefined
         const entries: Clip['events'] =
           clip && clip.bars <= remaining
             ? clip.events
@@ -328,6 +373,7 @@ export class Song {
         document: { data: this.arrangement() },
         midi,
         patterns: this.bank,
+        cues: this.cues,
         instruments,
         sample: (id, region) => {
           const t = document.data.track[id]

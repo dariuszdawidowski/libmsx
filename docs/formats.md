@@ -416,3 +416,25 @@ variation = { melody = 0.35, protect = 96, low = 24, high = 49 }
   low and high. Unavailable changes are skipped. Protected pitches, source
   passing tones left unchanged and held notes can sound outside the guide.
   Guides do not rewrite the MIDI, detect chords or synthesize accompaniment.
+
+### Adaptive layers
+
+Version 1 accepts an optional minIntensity on shuffle generators.
+
+```toml
+[generator.reed]
+shuffle = "band"
+patterns = ["rest", "reedHook"]
+minIntensity = 0.75
+```
+
+Both the threshold and the session intensity range from 0 to 1 inclusive.
+The threshold defaults to 0 and the initial intensity is 1. Below threshold,
+a layer emits no new phrase events. Existing releases and effects can ring
+out. Selection and cycles keep advancing. At equality the layer participates
+normally. A gate does not override an authored rest. Independent generators,
+audio tracks and live pad hits are unaffected.
+
+[Session cues](api.md#adaptive-playback) switch all members together on phrase
+boundaries, even when changeEvery holds an automatic choice for several phrases.
+There is no automatic tempo change, crossfade or reset of the effects chain.

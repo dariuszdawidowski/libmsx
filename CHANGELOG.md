@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0
+
+- Added Song.adapt and Song.clearCues, group section overrides and intensity
+  thresholds. Live playback, seeking, phrase inspection and new exports share
+  the session timeline.
+- Added section and intensity controls to Endless radio and a browser DSP
+  benchmark that runs without opening an audio device.
+
 ## 0.8.0
 
 - Added optional shared harmony definitions to v1 projects. Scale and chord

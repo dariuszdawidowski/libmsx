@@ -273,7 +273,8 @@ export class Performance {
   }
 
   /** Returned buffers are borrowed until the next call for this pattern. */
-  select(id: string, slot: number) {
+  select(id: string, slot: number, active = true) {
+    if (!active) return this.rest
     const mode = this.mode(slot)
     if (mode === 'rest') return this.rest
     if (mode === 'original') return this.bank[id]

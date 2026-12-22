@@ -1,3 +1,4 @@
+import type { Cue } from './generator.js'
 import type { AudioBackend, AudioConnection, AudioReport } from './backend.js'
 import { liveProcessor, type Command, type LiveData, type State, type Control } from './live.js'
 import { integer, type TimePosition, type TempoMap } from './time.js'
@@ -303,6 +304,24 @@ export class Transport {
 
   private sendLoop({ start, end }: { start: number; end: number }) {
     this.send({ type: 'loop', point: this.processor!.checkpoint(start), end }, this.current, this.frames)
+  }
+
+  /** First future phrase with at least 100 ms of lead time, or bar one while stopped. */
+  nextPhrase({ bars }: { bars: number }) {
+    integer(bars, 'bars', 1)
+    if (this.current === 'stopped') return 1
+    if (!this.map) throw Error('Expected a MIDI clock')
+    const head = this.map.time({ seconds: this.seconds + 0.1 }).bar
+    return 1 + Math.ceil(head / bars) * bars
+  }
+
+  /** Keep live playback and control-thread seek checkpoints on the same timeline. */
+  schedule(cues: readonly Cue[]) {
+    if (this.preparing || this.starting) throw Error('Wait for playback preparation')
+    if (this.range) throw Error('Clear the loop before changing the arrangement')
+    if (!this.connection) return
+    this.processor!.schedule(cues)
+    this.connection.send({ type: 'schedule', cues }, this.revision)
   }
 
   /** Loop the entire song or an explicit range with sample-accurate boundaries. */

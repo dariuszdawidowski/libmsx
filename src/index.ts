@@ -10,6 +10,7 @@ export {
   type Variation,
   type PhraseMode,
   type Clip,
+  type Cue,
 } from './generator.js'
 export * from './midi.js'
 export * from './project.js'

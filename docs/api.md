@@ -464,3 +464,38 @@ For standalone extraction supply the resolved definition as harmony.
 Generator.perform and Song.phrase expose the chord at the requested bar as
 `chord`, undefined for scale-only or unguided patterns. The chord describes
 the guide even during a rest or when variations are disabled.
+
+### Adaptive playback
+
+```ts
+const song = await engine.load({ file: 'examples/radio.msx', seed: 1994 })
+song.adapt({ group: 'band', section: 4, intensity: 0.3, bar: 1 })
+song.adapt({ group: 'band', section: 4, intensity: 1, bar: 5 })
+song.adapt({ group: 'band', section: 'auto', bar: 9 })
+await song.play()
+```
+
+Each call sets the complete state of a shuffle group. Section is a one-based
+index into each member's patterns list. The default 'auto' resumes the seeded
+order at the current absolute position. Intensity defaults to 1 and controls
+[layer entry thresholds](formats.md#adaptive-layers). Each cue holds until the
+next cue for its group. A new cue replaces any at the same group and bar.
+
+Omit bar for bar 1 while stopped or the next phrase boundary with 100 ms of
+scheduling headroom during playback or pause. The returned Cue includes the
+chosen bar. Explicit bars must be aligned and at least that far ahead.
+Transport.nextPhrase({ bars: 4 }) exposes this calculation. Await preparation
+or play before sending live changes. Clear an active loop with song.unloop()
+before editing cues. Loops created afterwards replay the scheduled timeline.
+
+Stop and seek preserve cues. To reset, stop, disable looping and call
+song.clearCues(). Cues stay in memory for the session and are excluded from
+.msx saves. Use song.generate() to flatten the arrangement to MIDI. New
+renders use the same cues. Existing offline processors keep their snapshots.
+Schedule musical changes at phrase rate. Each update sends the full timeline
+to support random access and backward seeks.
+
+Standalone Generator.schedule({ cues }) replaces the timeline. Supply full
+Cue objects sorted by bar with one entry per group per boundary. Generator.pick
+returns the underlying pattern even when gated. Generator.active({ bar })
+reports the intensity gate. Generator.perform also applies cycle rests.

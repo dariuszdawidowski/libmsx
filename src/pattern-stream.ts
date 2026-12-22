@@ -1,5 +1,5 @@
 import { Performance } from './variation.js'
-import { Generator, type Clip, type Sequence } from './generator.js'
+import { Generator, type Cue, type Clip, type Sequence } from './generator.js'
 import type { TempoMap } from './time.js'
 import type { Part, Sampler } from './sampler.js'
 
@@ -27,8 +27,10 @@ export class PatternStream {
     sequence: Sequence,
     id: string,
     seed: number,
+    cues: readonly Cue[] = [],
   ) {
     this.generator = new Generator({ sequence, bank, track: id, seed })
+    this.generator.schedule({ cues })
     // A sparse take may keep only the highest source trigger plus its optional response.
     for (const clip of Object.values(bank)) this.span = Math.max(this.span, clip.events.length + 1)
     this.performance = new Performance(bank, sequence, id, seed, map.ppq)
@@ -36,10 +38,19 @@ export class PatternStream {
     this.select()
   }
 
+  /** Future changes take effect when the next phrase is selected. */
+  schedule(cues: readonly Cue[]) {
+    this.generator.schedule({ cues })
+  }
+
   private select() {
     this.base = this.slot * this.length
     const id = this.generator.pick({ bar: this.slot * this.generator.bars + 1 })
-    this.clip = this.performance.select(id, this.slot)
+    this.clip = this.performance.select(
+      id,
+      this.slot,
+      this.generator.active({ bar: this.slot * this.generator.bars + 1 }),
+    )
     this.locate()
   }
 

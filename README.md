@@ -1,7 +1,7 @@
 # libmsx
 
 A TypeScript music library for Node.js 22.12+ and modern browsers using ESM.
-Version 0.8.0 arranges MIDI patterns continuously, edits and sequences MIDI, plays SFZ voices into stereo PCM, mixes audio
+Version 0.9.0 arranges MIDI patterns continuously, edits and sequences MIDI, plays SFZ voices into stereo PCM, mixes audio
 tracks and buses, applies [insert effects](docs/formats.md#insert-effects) and supports live playback and offline WAV export. Offline work requires no audio device.
 
 Project files use the [`.msx` extension](docs/formats.md#toml-project-format-v1) and contain UTF-8 TOML.
@@ -30,6 +30,13 @@ Listen for hi-hat replies and changes in the vibraphone line. Uncheck
 **Note variations**, then repeat **Inspect → Play**. The section order and
 planned rests stay the same. A tilde marks a layer in variation mode.
 See [variation controls](docs/formats.md#phrase-cycles-and-note-variations).
+
+Try [adaptive playback](docs/api.md#adaptive-playback) while the radio plays.
+Select **Brass**, set **Intensity** to 30% and press **Queue change**.
+The display shows the target bar. At the next four-bar boundary the rhythm
+section takes over. Queue Brass again at 100% to bring in the keys and reed.
+Queue **Auto** at 100% to resume the seeded arrangement. Inspect resets all cues.
+The offline preview still covers only the first 16 bars.
 
 Pad grid defaults to Off. Select 1/8, 1/16 or 1/32 to hear hits on upcoming subdivisions.
 Choose **Render WAV**
@@ -108,6 +115,17 @@ See the [API guide](docs/api.md), [project format](docs/formats.md#toml-project-
 MIT. See LICENSE. Source recordings and instrument banks are not distributed.
 
 ## DSP benchmark
+
+Choose **Check DSP speed** after inspection to measure the current mix in a
+browser worker, including on a phone. For comparable runs stop live playback,
+keep the page in front and use the same project, seed and cues. The test
+processes up to 12.8 seconds at 48 kHz with 128-frame blocks, excluding up to
+20 warm-up batches from the result. It reports average speed relative to real
+time and the 95th percentile of elapsed time per 16-block batch as a fraction
+of its 42.67 ms budget. Lower percentages leave more headroom. Batching reduces
+timer noise but can hide individual missed deadlines. Check playback on real
+devices too. This test cannot measure output latency or AudioWorklet dropouts.
+
 
 Run `npm run benchmark` with the local Off Center session, or
 `npm run benchmark -- path/to/project.msx` with your own project.

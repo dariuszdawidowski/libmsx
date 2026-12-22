@@ -274,6 +274,7 @@ function validate(data: unknown, file: string) {
       'fill',
       'fillEvery',
       'shuffle',
+      'minIntensity',
       'cycle',
       'variation',
     ]) as unknown as Sequence

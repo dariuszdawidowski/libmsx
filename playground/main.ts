@@ -6,7 +6,16 @@ const render = document.querySelector<HTMLButtonElement>('#render')!,
   player = document.querySelector('audio')!,
   download = document.querySelector('a')!
 const statusLine = document.querySelector('p')!
+const benchmark = document.querySelector<HTMLButtonElement>('#benchmark')!
+const speed = document.querySelector<HTMLOutputElement>('#speed')!
+let revision = 0
 let worker: Worker | undefined
+
+benchmark.onclick = () => {
+  benchmark.disabled = true
+  speed.textContent = 'Measuring…'
+  worker?.postMessage({ benchmark: true })
+}
 const mixes = new Map<boolean, { url: string; frames: number }>()
 
 function selectMix(effects: boolean) {
@@ -26,6 +35,10 @@ function selectMix(effects: boolean) {
 }
 
 function reset() {
+  benchmark.hidden = true
+  benchmark.disabled = false
+  speed.textContent = ''
+  revision = 0
   resetSession()
   worker?.terminate()
   for (const mix of mixes.values()) URL.revokeObjectURL(mix.url)
@@ -67,15 +80,22 @@ form.onsubmit = (event) => {
 
   worker.onmessage = ({ data }) => {
     if (data.status) output.textContent = data.status
+    if (data.speed) {
+      benchmark.disabled = false
+      speed.textContent = data.speed
+    }
     if (data.error) {
+      benchmark.disabled = false
+      speed.textContent = ''
       statusLine.textContent = data.error
       render.disabled = dry.disabled = false
     }
     if (data.report) {
+      benchmark.hidden = false
       output.textContent = data.report
       dry.hidden = render.hidden = false
     }
-    if (data.audio) {
+    if (data.audio && data.revision === revision) {
       mixes.set(data.effects, {
         url: URL.createObjectURL(data.audio),
         frames: data.frames,
@@ -84,13 +104,23 @@ form.onsubmit = (event) => {
       else dry.textContent = 'Mix without effects'
       render.disabled = dry.disabled = false
       selectMix(data.effects)
-      if (mixes.size === 2) worker?.terminate()
     }
   }
   const current = worker
   const seed = take.hidden || !seedInput.value ? undefined : seedInput.valueAsNumber
   const vary = !!take.hidden || variations.checked
-  void inspect(file, seed, vary)
+  void inspect(file, seed, vary, (cue) => {
+    revision++
+    current.postMessage({ cue })
+    for (const mix of mixes.values()) URL.revokeObjectURL(mix.url)
+    mixes.clear()
+    player.pause()
+    player.hidden = download.hidden = true
+    render.disabled = dry.disabled = false
+    render.textContent = 'Render WAV'
+    dry.textContent = 'Render without effects'
+    statusLine.textContent = ''
+  })
     .then((seed) => {
       if (worker === current && seed !== undefined) current.postMessage({ file, seed, vary })
     })
@@ -103,7 +133,7 @@ function requestMix(effects: boolean) {
   if (mixes.has(effects)) return selectMix(effects)
   render.disabled = dry.disabled = true
   statusLine.textContent = 'Rendering stereo WAV…'
-  worker?.postMessage({ effects })
+  worker?.postMessage({ effects, revision })
 }
 
 render.onclick = () => requestMix(true)

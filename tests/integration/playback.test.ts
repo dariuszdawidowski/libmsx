@@ -358,3 +358,51 @@ it('matches generated audio across devices, seeks and dry comparisons', async ()
   expect(backend.pull(16)).toEqual(live.slice(12, 28))
   await engine.dispose()
 })
+
+it('switches sections inside a live block, gates layers, and replays the same timeline on seek and export', async () => {
+  const { engine, backend } = await setup()
+  const track = new MidiTrack()
+  for (const ticks of [1, 16007]) track.add({ note: 60, velocity: 127, start: { ticks }, duration: { ticks: 3 } })
+  const midi = new MidiFile({ ppq: 4000, tracks: [track] })
+  const song = await engine.create({
+    file: 'adaptive.msx',
+    midi,
+    data: {
+      version: 1,
+      project: { midi: 'v.mid', bars: 4, seed: 42 },
+      track: { keys: { midi: 0, instrument: 'bank.sfz' } },
+      pattern: { a: { track: 0, bars: 1 }, b: { track: 0, startBar: 2, bars: 1 } },
+      generator: { keys: { patterns: ['a', 'b'], shuffle: 'band', minIntensity: 0.5 } },
+    },
+  })
+  expect(() => song.adapt({ group: 'none' })).toThrow(/group/)
+  expect(() => song.adapt({ group: 'band', section: 3 })).toThrow(/section/)
+  expect(() => song.adapt({ group: 'band', intensity: NaN })).toThrow(/intensity/)
+  expect(song.adapt({ group: 'band', section: 1 }).bar).toBe(1)
+  await song.play()
+  const first = backend.pull(333)
+  expect(first[1]).toBe(1)
+  expect(() => song.adapt({ group: 'band', bar: 1 })).toThrow(/bar/)
+  song.adapt({ group: 'band', section: 1 })
+  expect(song.adapt({ group: 'band', section: 2, intensity: 0.5 }).bar).toBe(2)
+  song.adapt({ group: 'band', bar: 3, intensity: 0.2 })
+  song.adapt({ group: 'band', bar: 4, section: 1 })
+  const live = first.concat(backend.pull(64000 - first.length))
+  expect(() => song.clearCues()).toThrow(/Stop/)
+  expect(live[16007]).toBe(1)
+  expect(song.phrase({ track: 'keys', bar: 3 }).mode).toBe('rest')
+  expect(song.generate().tracks[1].notes.map((n) => n.startTick)).toEqual([1, 16007, 48001])
+  const offline = await song.renderToBuffer({ sampleRate: rate, blockSize: 73 })
+  expect(live.every((v, i) => v === offline.channels[0][i])).toBe(true)
+  song.seek(at(16006))
+  expect(backend.pull(8)).toEqual(live.slice(16006, 16014))
+  song.loop({ start: at(16006), end: at(16014) })
+  expect(() => song.adapt({ group: 'band' })).toThrow(/loop/)
+  song.seek(at(16006))
+  expect(backend.pull(16)).toEqual([...live.slice(16006, 16014), ...live.slice(16006, 16014)])
+  song.stop()
+  song.unloop()
+  song.clearCues()
+  expect(song.generate().tracks[1].notes).toHaveLength(4)
+  await engine.dispose()
+})

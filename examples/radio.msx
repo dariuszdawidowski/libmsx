@@ -160,6 +160,7 @@ startBar = 13
 bars = 4
 
 [generator.snare]
+minIntensity = 0.15
 variation = { probability = 0.62, protect = 85, velocity = 6, timing = 160, repeat = 0.10, repeatTicks = 4080 }
 shuffle = "band"
 patterns = ["snarePocket", "snareBridge", "snareHalf", "snareBrass", "snareNight", "snareHook"]
@@ -204,6 +205,7 @@ startBar = 13
 bars = 4
 
 [generator.bass]
+minIntensity = 0.25
 cycle = ["original", "vary", "vary", "vary", "original"]
 variation = { melody = 0.28, octave = 0.18, low = 24, high = 49, protect = 96, velocity = 6, timing = 150 }
 shuffle = "band"
@@ -230,6 +232,7 @@ startBar = 5
 bars = 4
 
 [generator.piano]
+minIntensity = 0.45
 variation = { velocity = 5 }
 shuffle = "band"
 patterns = ["pianoPocket", "rest", "pianoHalf", "pianoBrass", "rest", "rest"]
@@ -261,6 +264,7 @@ startBar = 9
 bars = 4
 
 [generator.vibes]
+minIntensity = 0.75
 cycle = ["vary", "original", "vary", "vary", "vary"]
 variation = { probability = 0.87, melody = 0.42, octave = 0.16, low = 60, high = 84, velocity = 9, timing = 245, repeat = 0.22, repeatTicks = 16320 }
 shuffle = "band"
@@ -280,6 +284,7 @@ startBar = 13
 bars = 4
 
 [generator.reed]
+minIntensity = 0.75
 variation = { melody = 0.34, octave = 0.12, low = 64, high = 82, velocity = 8, timing = 210 }
 shuffle = "band"
 patterns = ["rest", "rest", "rest", "reedBrass", "rest", "reedHook"]
@@ -304,6 +309,7 @@ startBar = 13
 bars = 4
 
 [generator.pad]
+minIntensity = 0.45
 shuffle = "band"
 patterns = ["rest", "padBridge", "rest", "rest", "padNight", "padHook"]
 

@@ -1,5 +1,5 @@
 import { PatternStream } from './pattern-stream.js'
-import type { Clip as PatternClip } from './generator.js'
+import type { Cue, Clip as PatternClip } from './generator.js'
 import { checkPanLaw, monoGain, type PanLaw } from './pan.js'
 import type { Event, MidiFile } from './midi.js'
 import { integer, type TimePosition, type TempoMap } from './time.js'
@@ -53,6 +53,7 @@ export function audioSettings(options: AudioOptions) {
 }
 
 interface Source {
+  cues?: readonly Cue[]
   patterns?: Record<string, PatternClip>
   document: Pick<ProjectDocument, 'data'>
   midi?: Pick<MidiFile, 'map'> & { tracks: { events: Event[] }[] }
@@ -184,6 +185,7 @@ export class AudioProcessor {
             data.generator[id],
             id,
             seed,
+            source.cues,
           ),
         )
         continue
@@ -219,6 +221,11 @@ export class AudioProcessor {
         notes.set(key, ids)
       } else item.trigger = ids.shift() ?? -1
     }
+  }
+
+  /** Replace the future group schedule without rebuilding the sampler. */
+  schedule(cues: readonly Cue[]) {
+    for (const stream of this.streams) stream.schedule(cues)
   }
 
   /** Prepare a fast seek on the control thread, preserving MIDI and sample state without rendering the prefix. */

@@ -129,3 +129,26 @@ it('rejects mismatched sequence lengths in a shared shuffle group', () => {
       }),
   ).toThrow(/generator.b.shuffle/)
 })
+
+it('coordinates different layer banks and returns to the seeded shuffle after an override', () => {
+  const opts = { patterns: ['a', 'b'], shuffle: 'band' }
+  const normal = layer(opts),
+    low = layer(opts),
+    high = layer({ ...opts, patterns: ['b', 'a'], minIntensity: 0.6 })
+  for (const g of [low, high])
+    g.schedule({
+      cues: [
+        { bar: 3, group: 'band', section: 1, intensity: 0.4 },
+        { bar: 5, group: 'band', section: 2, intensity: 0.6 },
+        { bar: 7, group: 'band', section: 'auto', intensity: 1 },
+      ],
+    })
+  expect(low.pick({ bar: 4 })).toBe('a')
+  expect(high.active({ bar: 4 })).toBe(false)
+  expect(high.active({ bar: 5 })).toBe(true)
+  expect(high.pick({ bar: 5 })).toBe('a')
+  expect(low.pick({ bar: 5 })).toBe('b')
+  for (const bar of [13, 7, 9, 1, 11]) expect(low.pick({ bar })).toBe(normal.pick({ bar }))
+  expect(() => layer({ ...opts, minIntensity: 2 })).toThrow(/minIntensity/)
+  expect(() => layer({ patterns: ['a'], minIntensity: 0.2 })).toThrow(/minIntensity/)
+})

@@ -9,7 +9,7 @@
   </head>
   <body>
     <header>
-      <strong>libmsx <small>/ 0.8.0</small></strong
+      <strong>libmsx <small>/ 0.9.0</small></strong
       ><span>SESSION MONITOR</span>
     </header>
     <form>
@@ -45,6 +45,17 @@
         <label>Out <input id="out" type="number" min="0" step="0.01" disabled /> s</label>
       </div>
       <p id="phrases" hidden></p>
+      <div id="adaptive" hidden>
+        <div class="controls">
+          <label
+            >Section
+            <select id="section"></select
+          ></label>
+          <label>Intensity <input id="intensity" type="range" min="0" max="100" step="5" value="100" /></label>
+          <button id="apply">Queue change</button>
+        </div>
+        <output id="queued"></output>
+      </div>
       <h2>Live pads</h2>
       <div id="pads"></div>
       <div class="controls">
@@ -71,6 +82,8 @@
       <pre aria-live="polite">Enter a project URL to inspect its instruments.</pre>
     </details>
     <aside>
+      <button id="benchmark" hidden>Check DSP speed</button>
+      <output id="speed"></output>
       <button id="render" hidden>Render WAV</button>
       <button id="dry" hidden>Render without effects</button>
       <audio controls hidden></audio>

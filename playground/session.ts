@@ -1,5 +1,5 @@
 import { Lane } from '../src/automation.js'
-import { MusicEngine, type Song, type MixerSettings } from '../src/index.js'
+import { MusicEngine, type Cue, type Song, type MixerSettings } from '../src/index.js'
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const input = (id: string) => el<HTMLInputElement>(id)
@@ -252,7 +252,7 @@ export function resetSession() {
 }
 
 /** Load metadata before the first gesture. AudioContext creation stays in the play handler. */
-export async function inspect(file: string, seed?: number, vary = true) {
+export async function inspect(file: string, seed?: number, vary = true, onCue?: (cue: Cue) => void) {
   const owner = (engine = new MusicEngine())
   const session = await owner.load({ file, seed })
   if (!vary) session.variations = false
@@ -265,6 +265,32 @@ export async function inspect(file: string, seed?: number, vary = true) {
     if (event === 'error') report(session.transport.error)
   })
   const generated = Object.keys(session.document.data.generator ?? {}).length > 0
+  const band = session.document.data.generator?.kick
+  el('adaptive').hidden = band?.shuffle !== 'band'
+  if (band?.shuffle === 'band') {
+    const section = el<HTMLSelectElement>('section')
+    section.replaceChildren(
+      new Option('Auto', 'auto'),
+      ...band.patterns.map((id, i) => new Option(id.replace(/^kick/, ''), String(i + 1))),
+    )
+    input('intensity').value = '100'
+    el('queued').textContent = ''
+    el('apply').onclick = () => {
+      try {
+        const cue = session.adapt({
+          group: 'band',
+          section: section.value === 'auto' ? 'auto' : Number(section.value),
+          intensity: input('intensity').valueAsNumber / 100,
+        })
+        el('queued').textContent =
+          'Bar ' + cue.bar + ' · ' + section.selectedOptions[0].text + ' · ' + Math.round(cue.intensity * 100) + '%'
+        onCue?.(cue)
+        lastBar = 0
+      } catch (error) {
+        el('queued').textContent = String(error)
+      }
+    }
+  }
   el('take').hidden = !generated
   el('phrases').hidden = !generated
   el('title').textContent = (session.title ?? 'Untitled') + (generated ? ' · ∞ · Seed ' + session.seed : '')

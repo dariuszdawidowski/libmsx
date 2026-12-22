@@ -27,6 +27,7 @@ start = { seconds = 0.125 }
 gain = -2.0
 
 [master]
+panLaw = 0
 gain = -3.0
 ```
 
@@ -53,7 +54,10 @@ routing must be acyclic. Omitting bus means master.
   seconds and milliseconds. Sample rate is a positive integer in Hz.
 - Mix fields are optional. Name is a nonempty string, gain is −120..24 dB
   (default 0), pan is −1..1 (default 0), mute and solo are booleans (default
-  false). Master accepts name, gain, pan and mute.
+  false). Master accepts name, gain, pan, mute and panLaw.
+- Optional master.panLaw sets per-channel center attenuation for mono sources.
+  Accepted values are 0, −3, −4.5 and −6 dB. Omit it to use the engine default
+  (−3 dB equal power). Stereo sources keep their original balance.
 
 Relative resources resolve against the referring document. Absolute local paths
 are supported in Node. Browser paths are URLs relative to the parent document.

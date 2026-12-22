@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added configurable mono pan law for the engine, project master and offline renders.
+
 ## 0.2.0
 
 - Added sample-accurate MIDI scheduling, a polyphonic SFZ sampler, pitched

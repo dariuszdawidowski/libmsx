@@ -1,3 +1,4 @@
+import { monoGain, type PanLaw } from './pan.js'
 import type { Event } from './midi.js'
 import type { Strip } from './mixer.js'
 import type { Region } from './sfz.js'
@@ -21,6 +22,7 @@ export class Zone {
         readonly region: Region,
         readonly sample: AudioSample,
         rate: number,
+        panLaw: PanLaw,
     ) {
         const v = region.values
         this.end = (v.end ?? sample.frameCount - 1) + 1
@@ -37,9 +39,9 @@ export class Zone {
             gain = 10 ** ((v.volume ?? 0) / 20)
         const mono = sample.channels.length === 1
         this.left =
-            gain * (mono ? Math.sqrt((1 - pan) / 2) : 1 - Math.max(0, pan))
+            gain * (mono ? monoGain(-pan, panLaw) : 1 - Math.max(0, pan))
         this.right =
-            gain * (mono ? Math.sqrt((1 + pan) / 2) : 1 + Math.min(0, pan))
+            gain * (mono ? monoGain(pan, panLaw) : 1 + Math.min(0, pan))
         this.delay = Math.round((v.ampeg_delay ?? 0) * rate)
         this.attack = Math.round((v.ampeg_attack ?? 0) * rate)
         this.hold = Math.round((v.ampeg_hold ?? 0) * rate)

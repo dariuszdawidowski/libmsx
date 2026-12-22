@@ -236,3 +236,61 @@ it('prevents a muted bus or excluded track stealing from an audible part', async
         1, 1, 0.75, 0.5,
     ])
 })
+
+it.each([0, -3, -4.5, -6] as const)(
+    'uses %s dB pan law at center and unity at the edges',
+    async (panLaw) => {
+        const { song } = await setup(
+            '<region> key=60 pan=0\n<region> key=61 pan=-100\n<region> key=62 pan=100',
+            [on(0), on(1, 61), on(2, 62)],
+            [1],
+        )
+        const [l, r] = (await song.renderToBuffer({ panLaw })).channels
+        const center = panLaw === -3 ? Math.SQRT1_2 : 10 ** (panLaw / 20)
+        expect(l[0]).toBeCloseTo(center, 6)
+        expect(r[0]).toBeCloseTo(center, 6)
+        expect([l[1], r[1], l[2], r[2]]).toEqual([1, 0, 0, 1])
+    },
+)
+it('resolves render, project and engine pan laws in order, leaving stereo unchanged', async () => {
+    const provider = new MemoryProvider()
+    const engine = new MusicEngine({ provider, panLaw: -6, sampleRate: rate })
+    for (const channels of [1, 2])
+        await new AudioSample(
+            [Float32Array.of(1), Float32Array.of(0.25)].slice(0, channels),
+            rate,
+        ).save({ file: channels + '.wav', provider, bitDepth: '32f' })
+    const song = await engine.create({
+        file: 'p.toml',
+        data: {
+            version: 1,
+            project: {},
+            track: {
+                mono: { audio: '1.wav' },
+                stereo: { audio: '2.wav', start: at(1) },
+            },
+        },
+    })
+    expect((await song.renderToBuffer()).channels[0][0]).toBeCloseTo(
+        10 ** (-6 / 20),
+    )
+    song.master.panLaw = 0
+    await song.save()
+    const copy = await engine.load({ file: 'p.toml' })
+    const pcm = await copy.renderToBuffer()
+    expect([...pcm.channels[0]]).toEqual([1, 1])
+    expect([...pcm.channels[1]]).toEqual([1, 0.25])
+    const override = await copy.renderToBuffer({ panLaw: -3 })
+    expect(override.channels[0][0]).toBeCloseTo(Math.SQRT1_2)
+    expect(override.channels[1][1]).toBe(0.25)
+    await provider.write(
+        'bad.toml',
+        new TextEncoder().encode(
+            'version=1\n[project]\n[track]\n[master]\npanLaw=-9',
+        ),
+    )
+    await expect(engine.load({ file: 'bad.toml' })).rejects.toThrow(
+        /master.panLaw/,
+    )
+    await engine.dispose()
+})

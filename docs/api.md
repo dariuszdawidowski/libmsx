@@ -84,7 +84,16 @@ const bytes = WavCodec.encode({ sample: pcm, bitDepth: 24 })
 - Tracks accepts an array of track IDs. The selection intersects the current
   mute and solo settings. Soloing a bus includes its descendants. Muted paths
   do not compete for voices. Strip pan acts as stereo balance after mono source
-  panning. A mono SFZ voice uses equal-power pan. Mono clips start centered.
+  panning. Mono clips start centered.
+- Set `new MusicEngine({ panLaw: -3 })`, `song.master.panLaw = 0` or
+  `song.renderToBuffer({ panLaw: -4.5 })`. Render or processor options override
+  the project, which overrides the engine. A new processor picks up changes.
+  The default −3 setting preserves the original equal-power curve (−3.01 dB
+  at center). Zero keeps the near channel at unity and fades the far channel
+  linearly. The −4.5 and −6 curves use a power function with the specified
+  center attenuation. All laws preserve unity at the selected extreme.
+  This applies once to mono SFZ voices and mono WAV clips. Stereo sources,
+  track balance, buses and the master output receive no extra attenuation.
 - MIDI Note On/Off, CC64 sustain, CC120 all sound off, CC123 all notes off and
   pitch bend (±2 semitones) affect sound. Other MIDI events are retained but
   do not control the sampler. Voices are stolen from the quietest releasing

@@ -102,6 +102,10 @@ export class Song {
                 ...this.defaults,
                 seed: document.data.project.seed ?? this.defaults.seed,
                 ...options,
+                panLaw:
+                    options.panLaw ??
+                    document.data.master?.panLaw ??
+                    this.defaults.panLaw,
             },
         )
     }

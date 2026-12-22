@@ -1,3 +1,5 @@
+import { checkPanLaw, type PanLaw } from './pan.js'
+export type { PanLaw } from './pan.js'
 import { parse, stringify } from 'smol-toml'
 import { read, write, type FileOptions } from './resources.js'
 import type { TimePosition } from './time.js'
@@ -39,7 +41,7 @@ export interface ProjectData {
         seed?: number
         midi?: string
     }
-    master?: Omit<MixerSettings, 'bus' | 'solo'>
+    master?: Omit<MixerSettings, 'bus' | 'solo'> & { panLaw?: PanLaw }
     track: Record<string, Track>
     bus?: Record<string, MixerSettings>
 }
@@ -125,8 +127,15 @@ function validate(data: unknown, file: string) {
         )
             fail(key + '.bus', 'unknown bus ' + t.bus)
     }
-    if ('master' in root)
-        mixer(table(root.master, 'master', fields.slice(0, 4)), 'master')
+    if ('master' in root) {
+        const master = table(root.master, 'master', [
+            ...fields.slice(0, 4),
+            'panLaw',
+        ])
+        mixer(master, 'master')
+        if ('panLaw' in master)
+            checkPanLaw(master.panLaw, file + ': master.panLaw')
+    }
     for (const id of [...Object.keys(tracks), ...Object.keys(buses)]) {
         if (
             !/^[a-zA-Z][\w-]*$/.test(id) ||

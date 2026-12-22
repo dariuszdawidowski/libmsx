@@ -1,3 +1,4 @@
+import { checkPanLaw, monoGain, type PanLaw } from './pan.js'
 import type { Event, MidiFile } from './midi.js'
 import { integer, type TimePosition, type TempoMap } from './time.js'
 import { ProjectDocument } from './project.js'
@@ -11,6 +12,7 @@ export interface AudioOptions {
     blockSize?: number
     polyphony?: number
     seed?: number
+    panLaw?: PanLaw
 }
 export interface ProcessorOptions extends AudioOptions {
     tracks?: string[]
@@ -30,6 +32,7 @@ export function audioSettings(options: AudioOptions) {
         ),
         blockSize: integer(options.blockSize ?? 256, 'blockSize', 1, 65536),
         polyphony: integer(options.polyphony ?? 128, 'polyphony', 1, 4096),
+        panLaw: checkPanLaw(options.panLaw ?? -3, 'panLaw'),
         seed: integer(options.seed ?? 0, 'seed', 0, 0xffffffff),
     }
 }
@@ -47,6 +50,7 @@ interface Scheduled {
     trigger: number
 }
 interface Clip {
+    gain: number
     sample: AudioSample
     start: number
     end: number
@@ -80,7 +84,7 @@ export class AudioProcessor {
         const data = document.data
         // Revalidate mutable routing before compiling the graph.
         new ProjectDocument(data, document.file)
-        const { sampleRate, blockSize, polyphony, seed } =
+        const { sampleRate, blockSize, polyphony, seed, panLaw } =
             audioSettings(options)
         this.sampleRate = sampleRate
         this.blockSize = blockSize
@@ -106,7 +110,16 @@ export class AudioProcessor {
                                 sample.sampleRate,
                         )
                 if (!strip.settings.mute)
-                    this.clips.push({ sample, strip, start, end })
+                    this.clips.push({
+                        sample,
+                        strip,
+                        start,
+                        end,
+                        gain:
+                            sample.channels.length === 1
+                                ? monoGain(0, panLaw)
+                                : 1,
+                    })
                 duration = Math.max(duration, end)
                 continue
             }
@@ -121,6 +134,7 @@ export class AudioProcessor {
                     region,
                     source.sample(id, region.sample),
                     sampleRate,
+                    panLaw,
                 )
                 for (let key = region.lokey; key <= region.hikey; key++)
                     part.keys[key].push(zone)
@@ -213,10 +227,9 @@ export class AudioProcessor {
         }
         if (offset < frames) this.sampler.process(offset, frames)
         for (const clip of this.clips) {
-            const { start, sample, strip } = clip
+            const { start, sample, strip, gain } = clip
             const a = sample.channels[0],
                 b = sample.channels[1] ?? a
-            const gain = sample.channels.length === 1 ? Math.SQRT1_2 : 1
             const stop = Math.min(end, clip.end)
             for (
                 let frame = Math.max(start, this.frame);

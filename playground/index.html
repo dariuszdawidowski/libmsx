@@ -1,55 +1,61 @@
 <!doctype html>
 <html lang="en">
-  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>libmsx · Project inspector</title>
-  <style>
-    body {
-      background: #121917;
-      color: #f6faf8;
-      font: 17px system-ui;
-      max-width: 48rem;
-      margin: 10vh auto;
-      padding: 1rem;
-    }
-    audio {
-      width: 100%;
-      margin-bottom: 1rem;
-    }
-    a,
-    strong {
-      color: #98f6bd;
-    }
-    input,
-    button {
-      padding: 0.8rem;
-      font: inherit;
-      border: 0;
-      border-radius: 0.3rem;
-    }
-    input {
-      width: 65%;
-    }
-    button {
-      background: #98f6bd;
-      cursor: pointer;
-    }
-    pre {
-      line-height: 1.75;
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-    }
-  </style>
-  <strong>libmsx / 0.2.1</strong>
-  <h1>Project inspector</h1>
-  <form>
-    <input aria-label="Project URL" value="/examples/Off-Center/off-center.toml" required />
-    <button>Inspect</button>
-  </form>
-  <pre aria-live="polite">Enter a project URL to check its instruments and decode its samples.</pre>
-  <button id="render" hidden>Render WAV</button>
-  <button id="dry" hidden>Render without effects</button>
-  <p role="status"></p>
-  <audio controls hidden></audio>
-  <a download="libmsx-mix.wav" hidden>Download WAV</a>
-  <script type="module" src="./main.ts"></script>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>libmsx · Live session</title>
+    <link rel="stylesheet" href="./session.css" />
+  </head>
+  <body>
+    <header>
+      <strong>libmsx <small>/ 0.3.0</small></strong
+      ><span>SESSION MONITOR</span>
+    </header>
+    <form>
+      <input aria-label="Project URL" value="/examples/Off-Center/off-center.toml" required />
+      <button>Inspect</button>
+    </form>
+    <p role="status" id="status"></p>
+    <section id="live" hidden>
+      <div class="top">
+        <h1 id="title">Session</h1>
+        <span id="state">Stopped</span>
+      </div>
+      <div class="display">
+        <div><small>PLAYHEAD</small><output id="clock">0:00.00</output></div>
+        <div><small>BAR / BEAT</small><output id="beat">—</output></div>
+        <div><small>BPM</small><output id="tempo">—</output></div>
+      </div>
+      <input id="seek" type="range" min="0" max="1" step="0.001" value="0" aria-label="Position in seconds" disabled />
+      <div class="controls">
+        <button id="play">Play</button><button id="stop" disabled>Stop</button>
+        <label><input id="loop" type="checkbox" disabled /> Loop</label>
+        <label>In <input id="in" type="number" step="0.01" min="0" value="0" disabled /></label>
+        <label>Out <input id="out" type="number" min="0" step="0.01" disabled /> s</label>
+      </div>
+      <h2>Live pads</h2>
+      <div id="pads"></div>
+      <div class="controls">
+        <label>Calibration <input type="number" id="offset" value="0" step="1" /> ms</label>
+        <output id="hit">Start audio to enable pads.</output>
+      </div>
+      <p id="device"></p>
+      <details open>
+        <summary>Mixer</summary>
+        <div id="channels"></div>
+      </details>
+    </section>
+    <details id="inspector">
+      <summary>Project inspector</summary>
+      <pre aria-live="polite">Enter a project URL to inspect its instruments.</pre>
+    </details>
+    <aside>
+      <button id="render" hidden>Render WAV</button>
+      <button id="dry" hidden>Render without effects</button>
+      <audio controls hidden></audio>
+      <a download="libmsx-mix.wav" hidden>Download WAV</a>
+    </aside>
+    <script type="module" src="./main.ts"></script>
+  </body>
 </html>

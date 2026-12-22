@@ -1,6 +1,6 @@
 {
   "name": "libmsx",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "type": "module",
   "license": "MIT",
   "files": [
@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "node-web-audio-api": "^2.3.0",
     "playwright-core": "^1.66.1",
     "prettier": "^3.10.3",
     "typescript": "^7.1.2",
@@ -80,6 +81,15 @@
     "test:regression": "vitest run tests/regression",
     "prepack": "npm run build",
     "test:browser": "npm run build && node tests/browser.mjs",
-    "benchmark": "npm run build && node examples/benchmark.mjs"
+    "benchmark": "npm run build && node examples/benchmark.mjs",
+    "test:node-audio": "npm run build && node tests/node-audio.mjs"
+  },
+  "peerDependencies": {
+    "node-web-audio-api": "^2.3.0"
+  },
+  "peerDependenciesMeta": {
+    "node-web-audio-api": {
+      "optional": true
+    }
   }
 }

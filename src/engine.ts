@@ -1,12 +1,15 @@
+import { WebAudioBackend, type PlaybackOptions, type AudioBackend } from './backend.js'
+import { Transport, type LoopRange, type Key } from './transport.js'
+import type { LiveData } from './live.js'
+import { renderPCM } from './offline.js'
 import {
   AudioProcessor,
-  renderPCM,
   audioSettings,
   type AudioOptions,
   type ProcessorOptions,
   type RenderOptions,
 } from './renderer.js'
-import type { Encoding } from './wav.js'
+import type { AudioSample, Encoding } from './wav.js'
 import { MidiFile, type TimePosition } from './midi.js'
 import { ProjectDocument, mix, type ProjectData } from './project.js'
 import { resources, type ResourceProvider } from './resources.js'
@@ -24,6 +27,8 @@ type Load = { file: string }
 
 /** A loaded arrangement with editable settings and shared sample references owned by its engine. */
 export class Song {
+  /** UI clock and controls for this arrangement. No device opens until prepare or play. */
+  readonly transport: Transport
   private savedMidi?: Uint8Array
   private holds = new Map<string, Promise<void>>()
   private closed = false
@@ -39,7 +44,14 @@ export class Song {
     private detach: () => void,
     private defaults: AudioOptions = {},
     existing = false,
+    playback: PlaybackOptions = {},
   ) {
+    this.transport = new Transport(
+      playback.backend ?? new WebAudioBackend(),
+      (rate) => this.liveData(rate),
+      midi?.map,
+      playback.calibration?.offset.milliseconds,
+    )
     if (existing) this.savedMidi = midi?.encode()
   }
 
@@ -53,6 +65,21 @@ export class Song {
     return Object.keys(this.document.data.track)
   }
 
+  private controls<T extends object>(target: T, id: string) {
+    return new Proxy(target, {
+      set: (object, key, value) => {
+        if (key === 'gain' || key === 'pan' || key === 'mute' || key === 'solo') {
+          if (key === 'gain' || key === 'pan') {
+            if (!Number.isFinite(value) || value < (key === 'gain' ? -120 : -1) || value > (key === 'gain' ? 24 : 1))
+              throw RangeError('Invalid ' + key)
+          } else if (typeof value !== 'boolean') throw TypeError('Invalid ' + key)
+          this.transport.mix(id, { [key]: value })
+        }
+        return Reflect.set(object, key, value)
+      },
+    })
+  }
+
   /** Returns a writable view of a track with mixer defaults and its compiled instrument, if any. */
   track(id: string) {
     const tracks = this.document.data.track
@@ -60,7 +87,7 @@ export class Song {
     const track = tracks[id]
     const definition = this.instruments.get(id)
     // Keep defaults and compiled definitions out of serialized project data.
-    return new Proxy(track, {
+    return new Proxy(this.controls(track, id), {
       get(target, key) {
         if (key === 'definition') return definition
         return Reflect.get(target, key) ?? Reflect.get(mix(), key)
@@ -75,12 +102,101 @@ export class Song {
   bus(id: string) {
     const buses = this.document.data.bus
     if (!buses || !Object.hasOwn(buses, id)) throw Error('Unknown bus ' + id)
-    return buses[id]
+    return this.controls(buses[id], id)
   }
 
   /** Returns the master settings, creating the table on first access. */
   get master() {
-    return (this.document.data.master ??= {})
+    return this.controls((this.document.data.master ??= {}), 'master')
+  }
+
+  private async liveData(sampleRate: number): Promise<LiveData> {
+    await this.preload()
+    this.check()
+    const { document, provider, midi, instruments } = this
+    new ProjectDocument(document.data, document.file)
+    const samples = new Map<string, Map<string, AudioSample>>()
+    for (const [id, t] of Object.entries(document.data.track)) {
+      const path = provider.resolve(t.audio ?? t.instrument!, document.file)
+      const bank = new Map<string, AudioSample>()
+      if (t.audio !== undefined) bank.set('', await this.manager.load({ file: path }))
+      else
+        for (const r of instruments.get(id)!.regions)
+          if (!bank.has(r.sample))
+            bank.set(r.sample, await this.manager.load({ file: provider.resolve(r.sample, path) }))
+      samples.set(id, bank)
+    }
+    return {
+      data: structuredClone(document.data),
+      midi: midi ? { ppq: midi.ppq, tracks: midi.tracks.map((t) => ({ events: t.events })) } : undefined,
+      instruments,
+      samples,
+      options: {
+        ...this.defaults,
+        sampleRate,
+        blockSize: Math.max(128, this.defaults.blockSize ?? 256),
+        seed: document.data.project.seed ?? this.defaults.seed,
+        panLaw: document.data.master?.panLaw ?? this.defaults.panLaw,
+      },
+    }
+  }
+
+  /** Initialize live output and pads from a user gesture without starting the sequencer. */
+  prepare() {
+    return this.transport.prepare()
+  }
+
+  /** Start live playback at a musical or physical position. */
+  play(options?: { start?: TimePosition }) {
+    return this.transport.play(options)
+  }
+
+  /** Freeze the current playhead. */
+  pause() {
+    this.transport.pause()
+  }
+
+  /** Resume a paused song. */
+  resume() {
+    this.transport.resume()
+  }
+
+  /** Silence all voices and reset the playhead. */
+  stop() {
+    this.transport.stop()
+  }
+
+  /** Jump to a position without changing the source MIDI. */
+  seek(position: TimePosition) {
+    this.transport.seek(position)
+  }
+
+  /** Repeat the full arrangement or a half-open range. */
+  loop(range?: LoopRange) {
+    this.transport.setLoop(range)
+  }
+
+  /** Remove the current loop. */
+  unloop() {
+    this.transport.clearLoop()
+  }
+
+  /** Play a percussive hit on an existing SFZ track. */
+  trigger({ track, ...key }: Key & { track: string }) {
+    if (!this.instruments.has(track)) throw Error('Unknown instrument ' + track)
+    this.transport.input(track, key, 'trigger')
+  }
+
+  /** Start a held key on an existing SFZ track. */
+  noteOn({ track, ...key }: Key & { track: string }) {
+    if (!this.instruments.has(track)) throw Error('Unknown instrument ' + track)
+    this.transport.input(track, key, 'noteOn')
+  }
+
+  /** Release the oldest matching key on the channel. */
+  noteOff({ track, ...key }: Key & { track: string }) {
+    if (!this.instruments.has(track)) throw Error('Unknown instrument ' + track)
+    this.transport.input(track, key, 'noteOff')
   }
 
   /** Preloads samples and snapshots the schedule and mixer for a new forward-only render. */
@@ -91,6 +207,7 @@ export class Song {
     )
     this.check()
     const { document, midi, instruments, provider } = this
+    new ProjectDocument(document.data, document.file)
     return new AudioProcessor(
       {
         document,
@@ -126,7 +243,10 @@ export class Song {
   }
 
   /** Converts a position on the MIDI timeline using the engine sample rate unless overridden. */
-  time(position: TimePosition, options?: { sampleRate: number }) {
+  time(position: TimePosition, options?: { sampleRate: number }): ReturnType<MidiFile['time']>
+  time(position: { timestamp: number }): ReturnType<Transport['time']>
+  time(position: TimePosition | { timestamp: number }, options?: { sampleRate: number }) {
+    if ('timestamp' in position) return this.transport.time(position)
     if (!this.midi) throw Error('Time map requires MIDI')
     return this.midi.time(position, options ?? { sampleRate: this.defaults.sampleRate ?? 44100 })
   }
@@ -159,6 +279,7 @@ export class Song {
     if (this.closed) return
     this.closed = true
     this.detach()
+    await this.transport.dispose()
     await Promise.all(
       [...this.holds].map(async ([file, p]) => {
         try {
@@ -227,9 +348,21 @@ export class MusicEngine {
   /** Shared PCM cache. Treat returned channel data as read-only. */
   readonly samples: SampleManager
   private defaults: AudioOptions
+  private playback: PlaybackOptions & { backend: AudioBackend }
+  private instruments = new Set<Instrument>()
 
   /** Selects the platform provider and validates audio defaults without opening an audio device. */
-  constructor({ provider, ...options }: { provider?: ResourceProvider } & AudioOptions = {}) {
+  constructor({
+    provider,
+    backend,
+    latency,
+    calibration,
+    ...options
+  }: { provider?: ResourceProvider } & AudioOptions & PlaybackOptions = {}) {
+    this.playback = {
+      backend: backend ?? new WebAudioBackend({ sampleRate: options.sampleRate, latency }),
+      calibration,
+    }
     this.defaults = audioSettings(options)
     this.provider = resources(provider)
     this.samples = new SampleManager({ provider })
@@ -344,6 +477,7 @@ export class MusicEngine {
       () => this.songs.delete(song),
       this.defaults,
       !source?.midi,
+      this.playback,
     )
     this.songs.add(song)
     return song
@@ -360,10 +494,80 @@ export class MusicEngine {
     return this.open({ file }, { data, midi })
   }
 
+  /** Prepare a standalone SFZ instrument, including its output and sample bank. */
+  async instrument({ file }: Load) {
+    if (this.disposed) throw Error('MusicEngine disposed')
+    const transport = new Transport(
+      this.playback.backend,
+      async (rate) => {
+        const provider = await this.provider
+        const path = provider.resolve(file)
+        const definition = (await SfzDocument.load({ file: path, provider })).compile()
+        const bank = new Map<string, AudioSample>()
+        for (const r of definition.regions)
+          if (!bank.has(r.sample))
+            bank.set(r.sample, await this.samples.load({ file: provider.resolve(r.sample, path) }))
+        return {
+          data: { version: 1, project: {}, track: { live: { instrument: path, midi: 0 } } },
+          midi: { ppq: 960, tracks: [{ events: [] }] },
+          instruments: new Map([['live', definition]]),
+          samples: new Map([['live', bank]]),
+          options: { ...this.defaults, sampleRate: rate, blockSize: Math.max(128, this.defaults.blockSize ?? 256) },
+        }
+      },
+      undefined,
+    )
+    const instrument = new Instrument(transport, () => this.instruments.delete(instrument))
+    this.instruments.add(instrument)
+    try {
+      await transport.prepare()
+      return instrument
+    } catch (error) {
+      await instrument.dispose()
+      throw error
+    }
+  }
+
+  /** Device latency estimates in seconds, available after opening live audio. */
+  stats() {
+    return this.playback.backend.stats()
+  }
+
   /** Disposes all open songs and clears the shared cache. Further loads are rejected. */
   async dispose() {
     this.disposed = true
     await Promise.all([...this.songs].map((song) => song.dispose()))
+    await Promise.all([...this.instruments].map((i) => i.dispose()))
     this.samples.dispose()
+    await this.playback.backend.dispose()
+  }
+}
+
+/** A prepared standalone SFZ instrument with an independent voice pool. */
+export class Instrument {
+  constructor(
+    private transport: Transport,
+    private detach: () => void,
+  ) {}
+
+  /** Audition a single pad, normally a one-shot region. */
+  trigger(key: Key) {
+    this.transport.input('live', key, 'trigger')
+  }
+
+  /** Start a key with optional velocity and zero-based channel. */
+  noteOn(key: Key) {
+    this.transport.input('live', key, 'noteOn')
+  }
+
+  /** Release the oldest matching key. */
+  noteOff(key: Key) {
+    this.transport.input('live', key, 'noteOff')
+  }
+
+  /** Disconnect this instrument from the engine output. */
+  async dispose() {
+    this.detach()
+    await this.transport.dispose()
   }
 }

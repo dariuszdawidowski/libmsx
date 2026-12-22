@@ -1,0 +1,215 @@
+import { MusicEngine, type Song, type MixerSettings } from '../src/index.js'
+
+const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
+const input = (id: string) => el<HTMLInputElement>(id)
+const play = el<HTMLButtonElement>('play'),
+  seek = input('seek'),
+  loop = input('loop')
+let engine: MusicEngine | undefined,
+  song: Song | undefined,
+  animation = 0
+let dragging = false
+
+function report(error: unknown) {
+  el('status').textContent = String(error)
+}
+
+function channel(id: string, settings: MixerSettings, master = false) {
+  const row = document.createElement('div')
+  const title = document.createElement('span')
+  title.textContent = id
+  row.append(title)
+  const db = document.createElement('output')
+
+  function slider(key: 'gain' | 'pan', min: number, max: number, step: number) {
+    const range = document.createElement('input')
+    range.type = 'range'
+    range.setAttribute('aria-label', id + ' ' + key)
+    range.min = String(min)
+    range.max = String(max)
+    range.step = String(step)
+    range.value = String(settings[key] ?? 0)
+    range.oninput = () => {
+      settings[key] = Number(range.value)
+      if (key === 'gain') db.textContent = range.value + ' dB'
+    }
+    row.append(range)
+  }
+
+  slider('gain', -48, 12, 0.5)
+  db.textContent = (settings.gain ?? 0) + ' dB'
+  row.append(db)
+  slider('pan', -1, 1, 0.01)
+  for (const key of ['mute', 'solo'] as const) {
+    if (master && key === 'solo') continue
+    const button = document.createElement('button')
+    button.textContent = key[0].toUpperCase()
+    button.setAttribute('aria-label', id + ' ' + key)
+    button.setAttribute('aria-pressed', String(settings[key] ?? false))
+    button.onclick = () => {
+      settings[key] = !settings[key]
+      button.setAttribute('aria-pressed', String(settings[key]))
+    }
+    row.append(button)
+  }
+
+  el('channels').append(row)
+}
+
+function pads(session: Song) {
+  const notes: [string, number, string][] = [
+    ['kick', 36, 'Kick'],
+    ['snare', 38, 'Snare'],
+    ['hihat', 42, 'Closed hat'],
+    ['hihat', 46, 'Open hat'],
+  ]
+  for (const [track, note, label] of notes) {
+    if (!session.instruments.get(track)?.keys[note].length) continue
+    const button = document.createElement('button')
+    button.textContent = label
+    button.disabled = true
+    const index = session.document.data.track[track].midi!
+    const map = session.midi!.map
+    const targets = session.midi!.tracks[index].notes.map((n) => map.time({ ticks: n.startTick }).milliseconds)
+    function hit(event: Event) {
+      session.trigger({ track, note, velocity: 112 })
+      const time = session.time({ timestamp: event.timeStamp }).milliseconds
+      const delta = targets.reduce((best, t) => (Math.abs(time - t) < Math.abs(best) ? time - t : best), Infinity)
+      el('hit').textContent =
+        label +
+        (session.transport.state === 'playing' && Math.abs(delta) < 500
+          ? ' · ' + (delta > 0 ? '+' : '') + Math.round(delta) + ' ms vs track'
+          : '')
+    }
+    button.onpointerdown = (e) => {
+      if (e.button === 0) hit(e)
+    }
+    button.onclick = (e) => {
+      if (e.detail === 0) hit(e)
+    }
+    el('pads').append(button)
+  }
+}
+
+function updateLoop() {
+  if (!song) return
+  try {
+    if (loop.checked)
+      song.loop({ start: { seconds: input('in').valueAsNumber }, end: { seconds: input('out').valueAsNumber } })
+    else song.unloop()
+    el('status').textContent = ''
+  } catch (error) {
+    loop.checked = false
+    song.unloop()
+    report(error)
+  }
+}
+
+function updateButton(session: Song) {
+  const state = session.transport.state
+  const label = state === 'playing' ? 'Pause' : state === 'paused' ? 'Resume' : 'Play'
+  if (play.textContent !== label) play.textContent = label
+  el('state').textContent = state
+}
+
+function display() {
+  if (!song) return
+  const t = song.transport,
+    pos = t.audible
+  const centis = Math.floor(pos.seconds * 100)
+  el('clock').textContent = Math.floor(centis / 6000) + ':' + ((centis % 6000) / 100).toFixed(2).padStart(5, '0')
+  el('beat').textContent = pos.bar ? pos.bar + ' / ' + pos.beat : '—'
+  el('tempo').textContent = pos.bpm?.toFixed(1) ?? '—'
+  if (!dragging) seek.value = String(pos.seconds)
+  const stats = t.stats()
+  el('device').textContent = [
+    stats.sampleRate + ' Hz',
+    (stats.blockSize ?? '—') + ' frames',
+    stats.outputLatency === undefined
+      ? 'Output latency unavailable'
+      : 'Output latency ' + (stats.outputLatency * 1000).toFixed(1) + ' ms',
+  ].join(' · ')
+  animation = requestAnimationFrame(display)
+}
+
+play.onclick = async () => {
+  const session = song
+  if (!session) return
+  if (session.transport.state === 'playing') {
+    session.pause()
+    return
+  }
+  document.querySelector('audio')!.pause()
+  if (session.transport.state === 'paused') {
+    session.resume()
+    return
+  }
+  play.disabled = true
+  try {
+    await session.play()
+    if (song !== session) return
+    for (const child of document.querySelectorAll<HTMLButtonElement>('#pads button')) child.disabled = false
+    for (const id of ['seek', 'stop', 'in', 'out', 'loop']) input(id).disabled = false
+    seek.max = String(session.transport.duration.seconds)
+    if (!input('out').value) input('out').value = seek.max
+    el('hit').textContent = 'Tap a pad to compare timing.'
+    cancelAnimationFrame(animation)
+    display()
+  } catch (error) {
+    report(error)
+  } finally {
+    play.disabled = false
+  }
+}
+el('stop').onclick = () => song?.stop()
+seek.oninput = () => {
+  dragging = true
+}
+seek.onchange = () => {
+  dragging = false
+  song?.seek({ seconds: seek.valueAsNumber })
+}
+loop.onchange = input('in').onchange = input('out').onchange = updateLoop
+input('offset').onchange = () => song?.transport.calibrate({ milliseconds: input('offset').valueAsNumber || 0 })
+document.querySelector('audio')!.onplay = (event) => {
+  // A queued preview event may arrive after the user has switched back to live audio.
+  if (!(event.currentTarget as HTMLAudioElement).paused) song?.pause()
+}
+
+/** Release the previous graph and any decoded samples when opening another project. */
+export function resetSession() {
+  cancelAnimationFrame(animation)
+  void engine?.dispose()
+  engine = undefined
+  song = undefined
+  el('live').hidden = true
+  el('channels').replaceChildren()
+  el('pads').replaceChildren()
+  loop.checked = false
+  input('out').value = ''
+  seek.value = '0'
+  dragging = false
+  for (const id of ['seek', 'stop', 'in', 'out', 'loop']) input(id).disabled = true
+  play.textContent = 'Play'
+}
+
+/** Load metadata before the first gesture. AudioContext creation stays in the play handler. */
+export async function inspect(file: string) {
+  const owner = (engine = new MusicEngine())
+  const session = await owner.load({ file })
+  if (engine !== owner) return
+  song = session
+  session.transport.calibrate({ milliseconds: input('offset').valueAsNumber || 0 })
+  session.transport.on((event) => {
+    if (song !== session) return
+    updateButton(session)
+    if (event === 'error') report(session.transport.error)
+  })
+  el('title').textContent = session.title ?? 'Untitled'
+  el('state').textContent = 'Stopped'
+  el('live').hidden = false
+  for (const id of session.tracks) channel(id, session.track(id))
+  for (const id of Object.keys(session.document.data.bus ?? {})) channel(id, session.bus(id))
+  channel('Master', session.master, true)
+  pads(session)
+}

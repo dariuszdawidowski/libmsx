@@ -9,8 +9,8 @@ export class Strip {
   readonly right: Float32Array
   /** Linear peaks and RMS for the last flushed block. The same object is updated each time. */
   readonly meter = { peakLeft: 0, peakRight: 0, rmsLeft: 0, rmsRight: 0 }
-  readonly gainLeft: number
-  readonly gainRight: number
+  gainLeft = 1
+  gainRight = 1
 
   /** Precomputes gain and balance for a fixed block capacity and optional destination. */
   constructor(
@@ -18,8 +18,15 @@ export class Strip {
     size: number,
     readonly output?: Strip,
   ) {
+    this.settings = { ...settings }
     this.left = new Float32Array(size)
     this.right = new Float32Array(size)
+    this.update(settings)
+  }
+
+  /** Apply fader changes without rebuilding inserts or resetting their history. */
+  update(settings: MixerSettings) {
+    Object.assign(this.settings, settings)
     const gain = settings.mute ? 0 : 10 ** ((settings.gain ?? 0) / 20)
     const pan = settings.pan ?? 0
     this.gainLeft = gain * (1 - Math.max(0, pan))
@@ -72,6 +79,7 @@ export class Mixer {
       const path: string[] = []
       let name: string | undefined = id
       while (name && !this.strips.has(name)) {
+        if (path.includes(name)) throw Error('Routing cycle at ' + name)
         path.push(name)
         name = buses[name].bus
       }
@@ -82,18 +90,11 @@ export class Mixer {
         this.strips.set(child, parent)
       }
     }
-    const solo = [...Object.values(data.track), ...Object.values(buses)].some((t) => t.solo)
     for (const [id, t] of Object.entries(data.track)) {
       const output = this.strips.get(t.bus ?? 'master')!
-      let allowed = !solo || !!t.solo
-      let muted = !!t.mute
-      for (let node: Strip | undefined = output; node; node = node.output) {
-        allowed ||= !!node.settings.solo
-        muted ||= !!node.settings.mute
-      }
-      if (selection && !selection.includes(id)) allowed = false
-      this.strips.set(id, new Strip({ ...t, mute: muted || !allowed }, size, output))
+      this.strips.set(id, new Strip({ ...t }, size, output))
     }
+    this.refresh(data, selection)
     this.order = [...this.strips.values()].reverse()
     if (enabled)
       for (const [id, strip] of this.strips) {
@@ -117,6 +118,30 @@ export class Mixer {
       if (strip.output) strip.output.latencyFrames = Math.max(strip.output.latencyFrames, strip.latencyFrames)
     }
     this.latencyFrames = master.latencyFrames
+  }
+
+  /** Recompute mute and solo through the bus graph only when a control changes. */
+  refresh(data: ProjectData, selection?: string[]) {
+    const buses = data.bus ?? {}
+    this.strips.get('master')!.update(data.master ?? {})
+    for (const [id, b] of Object.entries(buses)) this.strips.get(id)!.update(b)
+    const solo = [...Object.values(data.track), ...Object.values(buses)].some((t) => t.solo)
+    for (const [id, t] of Object.entries(data.track)) {
+      const output = this.strips.get(t.bus ?? 'master')!
+      let allowed = !solo || !!t.solo
+      let muted = !!t.mute
+      for (let node: Strip | undefined = output; node; node = node.output) {
+        allowed ||= !!node.settings.solo
+        muted ||= !!node.settings.mute
+      }
+      if (selection && !selection.includes(id)) allowed = false
+      this.strips.get(id)!.update({ ...t, mute: muted || !allowed })
+    }
+  }
+
+  /** Discard stale filter history on discontinuous jumps. */
+  reset() {
+    for (const strip of this.order) for (const effect of strip.effects) effect.reset()
   }
 
   /** Clears all active strip prefixes without resetting insert state. */

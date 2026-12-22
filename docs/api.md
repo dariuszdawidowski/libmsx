@@ -101,8 +101,7 @@ const bytes = WavCodec.encode({ sample: pcm, bitDepth: 24 })
   Stealing and choke cuts are immediate. Very abrupt cuts may click.
 - The full mix and WAV encoding are in memory. Rendering uses synchronous CPU
   work after loading. The playground runs it in a worker to keep the UI responsive.
-  There is no live transport, automatic quantization or stem batch
-  export in this version.
+  Input quantization and batch stem export are planned for 0.4.
 
 ## PCM blocks
 
@@ -163,3 +162,80 @@ Processing modifies the specified prefix in place. Reset clears filter and detec
 history. All five built-ins use zero lookahead. processor.latencyFrames reports
 the longest insert path in frames, currently zero. This excludes block delivery,
 device latency, filter phase response and time spent computing the audio.
+
+## Live playback
+
+The default WebAudioBackend opens one shared context per engine on first use.
+Browsers need a secure context (HTTPS or localhost), AudioWorklet and permission
+to load the embedded worklet from a Blob URL under the host's content security
+policy. For Node playback, install the optional peer `node-web-audio-api@^2.3.0`.
+Offline rendering never opens the device. A custom AudioBackend passed to the
+engine is closed by `engine.dispose()`.
+
+```ts
+import { MusicEngine } from 'libmsx'
+
+const engine = new MusicEngine({ latency: 'interactive', polyphony: 128 })
+const song = await engine.load({ file: '/music/off-center.toml' })
+const unsubscribe = song.transport.on((event) => {
+  if (event === 'error') console.error(song.transport.error)
+})
+
+playButton.onclick = async () => {
+  await song.play()
+}
+
+pad.onpointerdown = (event) => {
+  if (!song.transport.ready) return
+  song.trigger({ track: 'kick', note: 36, velocity: 110 })
+  const hit = song.time({ timestamp: event.timeStamp })
+  console.log(hit.seconds, hit.ticks)
+}
+```
+
+Call `song.prepare()` or `song.play()` directly in a user gesture and await it
+before enabling pads. Preparation decodes samples and copies the session into
+the worklet. Each prepared session needs additional memory for its PCM.
+Preload with `song.preload()` to reduce first-play delay. The device controls
+the output quantum. The latency hint defaults to interactive and also accepts
+balanced or playback. The host can override it.
+
+- `await song.play({ start: { ticks: 960 } })` starts at an explicit position.
+  A plain play resumes a pause or starts at the pending seek, loop start or zero.
+  The promise resolves on startup. Subscribe to `ended` for completion.
+- `song.pause()` freezes the sequencer. `song.resume()` continues it.
+  `song.stop()` clears voices and returns to zero while retaining loop settings.
+- `song.seek({ seconds: 12.5 })` reconstructs scheduled voices, sample offsets,
+  MIDI controllers and variant selection. Skips and loop wraps reset DSP
+  history and cut live notes. Use offline rendering for a continuous effect history.
+- `song.loop()` repeats the entire timeline. For a half-open range use
+  `song.loop({ start: { bar: 2 }, end: { bar: 6 } })`. Bars start at one.
+  `song.unloop()` disables repetition. Transport equivalents are
+  `setLoop(range)` and `clearLoop()`. Wraps can occur inside an output block.
+- After preparation, read `song.transport.position`, `audible` and `duration`
+  in frames, seconds or milliseconds. MIDI adds ticks, BPM, bar and beat.
+  The duration excludes tails. The loop getter uses device frames.
+  Events include play, pause, resume, stop, seek, loop, unloop, wrap, ended
+  and error. Call the returned unsubscribe function when removing the UI.
+- Set `song.track('kick').mute`, `song.bus('drums').gain` or `song.master.pan`
+  directly. Gain (dB), pan, mute and solo updates reach the running mixer.
+  Reload after structural edits. The playground's offline worker independently
+  opens the saved project, so its previews omit unsaved live changes.
+- Use `song.noteOn({ track: 'piano', note: 60 })` and matching `noteOff` for held
+  notes. For an independent bank, call `const drums = await engine.instrument({ file: 'drums.sfz' })`
+  from a gesture, then `drums.trigger({ note: 36 })` or use noteOn and noteOff.
+  Release the bank with `await drums.dispose()`. Dispose the song to disconnect
+  its worklet and the engine to close all sessions and the device.
+
+### Timing taps
+
+The render head leads the speakers. Use `transport.audible` for a visual cursor
+and pass a recent performance-origin event timestamp in milliseconds to
+`song.time({ timestamp })` for scoring. Output timestamps are preferred.
+When unavailable the backend estimates audible time from the context clock
+and reported latency. `song.transport.stats()` exposes latency estimates in
+seconds, the last block size in frames and calibration in milliseconds.
+A positive `song.transport.calibrate({ milliseconds: 15 })` moves the scored
+tap 15 ms earlier. It leaves monitoring and source MIDI unchanged. Live input
+is dispatched as soon as the worklet processes the message, without quantization.
+Actual touch-to-sound delay depends on the device, audio route and WebView.

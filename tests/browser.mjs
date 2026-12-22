@@ -9,6 +9,9 @@ try {
   browser = await chromium.launch({ channel: 'chrome', headless: true })
   const page = await browser.newPage()
   page.on('pageerror', console.error)
+  page.on('console', (m) => {
+    if (m.type() === 'error') console.error(m.text())
+  })
   await page.goto(server.resolvedUrls.local[0] + 'playground/')
   const result = await page.evaluate(async () => {
     const { MidiFile, AudioSample, WavCodec, ProjectDocument, SfzDocument } = await import('/dist/index.js')
@@ -24,6 +27,46 @@ try {
     ]
   })
   assert.deepEqual(result, [32640, 0.5, 1, 60])
+  // Inspect the actual worklet output, independently of position reports and local fixtures.
+  await page.evaluate(async () => {
+    const { MusicEngine, MemoryProvider, AudioSample } = await import('/dist/index.js')
+    const provider = new MemoryProvider()
+    const engine = new MusicEngine({ provider })
+    const waveform = Float32Array.from({ length: 4410 }, (_, i) => 0.3 * Math.sin((i * Math.PI) / 50))
+    await new AudioSample([waveform], 44100).save({ file: 'tone.wav', provider })
+    const song = await engine.create({
+      file: 'tone.toml',
+      data: { version: 1, project: {}, track: { tone: { audio: 'tone.wav' } } },
+    })
+    song.loop()
+    const original = AudioWorkletNode.prototype.connect
+    AudioWorkletNode.prototype.connect = function (destination) {
+      const analyser = this.context.createAnalyser()
+      original.call(this, analyser)
+      const pcm = new Float32Array(analyser.fftSize)
+      window.signal = () => {
+        analyser.getFloatTimeDomainData(pcm)
+        return pcm.some((x) => Math.abs(x) > 0.05)
+      }
+      return original.call(this, destination)
+    }
+    try {
+      await song.play()
+    } finally {
+      AudioWorkletNode.prototype.connect = original
+    }
+    window.tone = song
+    window.closeTest = () => engine.dispose()
+  })
+  await page.waitForFunction(() => window.signal())
+  for (let i = 0; i < 5; i++) {
+    await page.evaluate(() => window.tone.pause())
+    await page.waitForFunction(() => !window.signal())
+    await page.evaluate(() => window.tone.resume())
+    await page.waitForFunction(() => window.signal())
+  }
+  await page.evaluate(() => window.closeTest())
+  console.log('Built package produces non-silent AudioWorklet output')
   if (existsSync('examples/Off-Center/off-center.toml')) {
     await page.click('form button')
     await page.waitForFunction(
@@ -34,6 +77,40 @@ try {
     const text = await page.textContent('pre')
     assert.match(text, /88 WAV files/)
     console.log(text)
+    await page.click('#play')
+    await page.waitForFunction(
+      () =>
+        document.querySelector('#state').textContent === 'playing' ||
+        document.querySelector('#status').textContent.includes('Error'),
+    )
+    assert.equal(await page.textContent('#status'), '')
+    await page.waitForFunction(() => document.querySelector('#clock').textContent !== '0:00.00')
+    await page.click('#pads button')
+    assert.match(await page.textContent('#hit'), /Kick/)
+    await page.click('[aria-label="kick mute"]')
+    await page.click('#play')
+    await page.waitForFunction(() => document.querySelector('#state').textContent === 'paused')
+    for (let i = 0; i < 5; i++) {
+      await page.click('#play')
+      assert.equal(await page.textContent('#state'), 'playing')
+      await page.click('#play')
+      assert.equal(await page.textContent('#state'), 'paused')
+    }
+    await page.fill('#in', '2')
+    await page.fill('#out', '2.3')
+    await page.check('#loop')
+    await page.evaluate(() => {
+      const seek = document.querySelector('#seek')
+      seek.value = '2'
+      seek.dispatchEvent(new Event('change'))
+    })
+    await page.click('#play')
+    await page.waitForFunction(() => document.querySelector('#clock').textContent.startsWith('0:02.'))
+    await page.waitForTimeout(700)
+    assert.match(await page.textContent('#clock'), /^0:02\.[0-2]/)
+    await page.click('#stop')
+    await page.waitForFunction(() => document.querySelector('#state').textContent === 'stopped')
+    console.log('AudioWorklet transport, mixer and live pad passed')
     await page.click('#render')
     await page.waitForFunction(
       () => document.querySelector('audio').duration > 0 || document.querySelector('p').textContent.includes('Error'),

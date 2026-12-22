@@ -1,0 +1,219 @@
+import { expect, it } from 'vitest'
+import {
+  AudioSample,
+  MemoryProvider,
+  MusicEngine,
+  MidiFile,
+  MidiTrack,
+  type AudioBackend,
+  type AudioReport,
+  type LiveData,
+  type Command,
+} from '../../src/index.js'
+import { LivePlayer } from '../../src/live.js'
+
+const rate = 8000
+const at = (frames: number) => ({ frames, sampleRate: rate })
+
+// Drive the exact worklet DSP with a deterministic device clock and no timers.
+class Device implements AudioBackend {
+  frame = 0
+  revision = 0
+  player?: LivePlayer
+  report?: (r: AudioReport) => void
+  disposed = false
+
+  async open() {
+    return rate
+  }
+
+  async connect(data: LiveData, report: (r: AudioReport) => void) {
+    this.player = new LivePlayer(structuredClone(data))
+    this.report = report
+    return {
+      send: (command: Command, revision: number) => {
+        this.revision = revision
+        this.player!.command(structuredClone(command))
+      },
+      close: () => {
+        this.player = undefined
+      },
+    }
+  }
+
+  clock(timestamp?: number) {
+    return timestamp === undefined ? this.frame : timestamp * 8 - 2
+  }
+
+  stats() {
+    return { sampleRate: rate, outputLatency: 2 / rate }
+  }
+
+  async dispose() {
+    this.disposed = true
+  }
+
+  pull(count: number) {
+    const l = new Float32Array(count),
+      r = l.slice(),
+      p = this.player!
+    p.process(l, r)
+    this.frame += count
+    this.report!({
+      contextFrame: this.frame,
+      frame: p.processor.position,
+      state: p.state,
+      revision: this.revision,
+      wraps: p.wraps,
+      blockSize: count,
+    })
+    return [...l]
+  }
+}
+
+async function setup() {
+  const provider = new MemoryProvider(),
+    backend = new Device()
+  const engine = new MusicEngine({ provider, backend, panLaw: 0 })
+  const sample = new AudioSample([Float32Array.of(1, 0.75, 0.5, 0.25)], rate)
+  await sample.save({ file: 'a.wav', bitDepth: '32f', provider })
+  await provider.write('bank.sfz', new TextEncoder().encode('<region> key=60 sample=a.wav loop_mode=loop_continuous'))
+  const midi = new MidiFile({
+    ppq: 4000,
+    tracks: [
+      new MidiTrack([
+        { type: 'noteOn', channel: 0, noteNumber: 60, velocity: 127, tick: 1 },
+        { type: 'controller', channel: 0, controllerType: 64, value: 127, tick: 2 },
+        { type: 'noteOff', channel: 0, noteNumber: 60, velocity: 0, tick: 3 },
+        { type: 'controller', channel: 0, controllerType: 64, value: 0, tick: 9 },
+        { type: 'endOfTrack', tick: 12 },
+      ]),
+    ],
+  })
+  const song = await engine.create({
+    file: 'test.toml',
+    midi,
+    data: {
+      version: 1,
+      project: { midi: 'a.mid' },
+      track: { keys: { instrument: 'bank.sfz', midi: 0, bus: 'group' } },
+      bus: { group: {} },
+    },
+  })
+  return { engine, song, backend }
+}
+
+it('matches offline PCM through pause, resume, seek across pedal events and end', async () => {
+  const { engine, song, backend } = await setup()
+  const expected = [...(await song.renderToBuffer({ sampleRate: rate })).channels[0]]
+  const events: string[] = []
+  song.transport.on((e) => events.push(e))
+  await song.play()
+  expect(backend.pull(4)).toEqual(expected.slice(0, 4))
+  song.pause()
+  expect(backend.pull(5)).toEqual([0, 0, 0, 0, 0])
+  expect(song.transport.frames).toBe(4)
+  song.resume()
+  expect(backend.pull(3)).toEqual(expected.slice(4, 7))
+  song.seek(at(6))
+  expect(backend.pull(8)).toEqual([...expected.slice(6), 0, 0])
+  expect(song.transport.state).toBe('ended')
+  expect(events).toEqual(['play', 'pause', 'resume', 'seek', 'ended'])
+  song.stop()
+  song.seek(at(4))
+  expect(backend.pull(3)).toEqual([0, 0, 0])
+  await song.play()
+  expect(backend.pull(3)).toEqual(expected.slice(4, 7))
+  await engine.dispose()
+  expect(backend.disposed).toBe(true)
+  expect(backend.player).toBeUndefined()
+  await expect(song.play()).rejects.toThrow(/disposed/)
+})
+
+it('loops multiple times in one quantum and resumes the remainder when cleared', async () => {
+  const { song, backend } = await setup()
+  song.loop({ start: at(2), end: at(5) })
+  await song.play()
+  expect(backend.pull(8)).toEqual([0.75, 0.5, 0.25, 0.75, 0.5, 0.25, 0.75, 0.5])
+  expect(song.transport.frames).toBe(4)
+  expect(() => song.loop({ start: at(3), end: at(3) })).toThrow()
+  song.unloop()
+  expect(backend.pull(3)).toEqual([0.25, 1, 0.75])
+  song.loop()
+  song.seek(at(11))
+  expect(backend.pull(4)).toEqual([0, 0, 1, 0.75])
+})
+
+it('handles immediate pad input, mute, solo routing and gain without restarting the backing track', async () => {
+  const { song, backend } = await setup()
+  await song.prepare()
+  song.trigger({ track: 'keys', note: 60 })
+  expect(backend.pull(6)).toEqual([1, 0.75, 0.5, 0.25, 0, 0])
+  expect(song.transport.frames).toBe(0)
+  await song.play()
+  song.track('keys').mute = true
+  expect(backend.pull(3)).toEqual([0, 0, 0])
+  song.track('keys').mute = false
+  song.bus('group').gain = -6
+  song.master.pan = 1
+  expect(backend.pull(1)).toEqual([0])
+  song.master.pan = 0
+  expect(backend.pull(1)[0]).toBeCloseTo(0.25 * 10 ** (-6 / 20))
+  song.stop()
+  expect(backend.pull(2)).toEqual([0, 0])
+})
+
+it('projects timestamps against historical output anchors and accounts for calibration', async () => {
+  const { song, backend } = await setup()
+  await song.play()
+  backend.pull(8)
+  expect(song.time({ timestamp: 1 }).frames).toBe(6)
+  song.transport.calibrate({ milliseconds: 0.25 })
+  expect(song.time({ timestamp: 1 }).frames).toBe(4)
+  song.seek(at(2))
+  backend.pull(5)
+  expect(song.time({ timestamp: 1 }).frames).toBe(4)
+  expect(song.time({ timestamp: 2 }).frames).toBe(6)
+  expect(song.transport.stats().blockSize).toBe(5)
+})
+
+it('plays a standalone held key and releases it without a sequence', async () => {
+  const { engine, backend } = await setup()
+  const instrument = await engine.instrument({ file: 'bank.sfz' })
+  instrument.noteOn({ note: 60 })
+  expect(backend.pull(5)).toEqual([1, 0.75, 0.5, 0.25, 1])
+  instrument.noteOff({ note: 60 })
+  expect(backend.pull(2)).toEqual([0, 0])
+  await instrument.dispose()
+  expect(backend.player).toBeUndefined()
+  await engine.dispose()
+})
+
+it('lets stop cancel a pending start', async () => {
+  const { song, backend } = await setup()
+  const pending = song.play()
+  song.stop()
+  await pending
+  expect(backend.pull(4)).toEqual([0, 0, 0, 0])
+  expect(song.transport.state).toBe('stopped')
+})
+
+it('honors pause during startup and resumes at the requested frame', async () => {
+  const { engine, song, backend } = await setup()
+  const expected = (await song.renderToBuffer({ sampleRate: rate })).channels[0]
+  const start = song.play({ start: at(3) })
+  song.pause()
+  await start
+  expect(song.transport.state).toBe('paused')
+  expect(backend.pull(4)).toEqual([0, 0, 0, 0])
+  expect(song.transport.frames).toBe(3)
+  song.resume()
+  expect(backend.pull(2)).toEqual([...expected.slice(3, 5)])
+  song.pause()
+  const pending = song.play()
+  song.pause()
+  await pending
+  expect(backend.pull(2)).toEqual([0, 0])
+  expect(song.transport.frames).toBe(5)
+  await engine.dispose()
+})

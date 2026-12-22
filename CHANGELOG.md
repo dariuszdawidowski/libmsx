@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0
+
+- Added shared AudioWorklet output for browsers and optional Node playback.
+- Added transport controls, frame-accurate loops, MIDI state reconstruction,
+  live mixer changes, SFZ pads and standalone instruments.
+- Added audible time estimates, input calibration and a live playground session.
+- Added Node and browser audio checks and a command-line playback example.
+
 ## 0.2.1
 
 - Added zero-lookahead compressor, saturation, soft clipper, stereo width

@@ -1,13 +1,14 @@
 # libmsx
 
 A TypeScript music library for Node.js 22.12+ and modern browsers using ESM.
-Version 0.2.1 sequences MIDI, plays SFZ voices into stereo PCM, mixes audio
-tracks and buses, applies [insert effects](docs/formats.md#insert-effects) and renders offline WAV. No audio device is required.
+Version 0.3.0 sequences MIDI, plays SFZ voices into stereo PCM, mixes audio
+tracks and buses, applies [insert effects](docs/formats.md#insert-effects) and supports live playback and offline WAV export. Offline work requires no audio device.
 
 ## Quick start
 
 From a checkout, run `npm ci` and `npm run build`. Use `npm run dev` for the
-Vite project inspector. Enter a project URL, choose **Inspect**, then **Render WAV**
+Vite project inspector. Enter a project URL, choose **Inspect**, then **Play** for live playback. Try the mixer, loop controls and Off Center pads.
+Choose **Render WAV**
 to listen to or download the finished mix. Choose **Render without effects**
 for a dry comparison. After both renders, switch between the two cached
 files at the current position. The player pauses when switching. The optional local Off Center
@@ -28,8 +29,11 @@ try {
 ```
 
 The example uses a writable Node provider. For the browser, use
-`song.renderToBuffer()` and `WavCodec.encode({ sample })`. Real-time audio
-output and transport are planned for 0.3. See [offline rendering](docs/api.md#offline-rendering).
+`song.renderToBuffer()` and `WavCodec.encode({ sample })`. See [live playback](docs/api.md#live-playback) and [offline rendering](docs/api.md#offline-rendering).
+
+For live Node output, install the optional peer with `npm install node-web-audio-api`
+and run `node examples/play.mjs examples/Off-Center/off-center.toml` after building.
+Press Ctrl+C to stop.
 
 To render from the repository after building:
 
@@ -60,6 +64,7 @@ See the [API guide](docs/api.md), [project format](docs/formats.md#toml-project-
   suite skips when its MIDI file is absent.
 - `npm run test:browser` builds the package and runs a headless smoke test using
   locally installed Google Chrome and Playwright Core.
+- `npm run test:node-audio` runs the Node worklet with a silent output.
 - `npm pack` builds the ESM entries and declarations and creates a local archive.
 
 MIT. See LICENSE. Source recordings and instrument banks are not distributed.

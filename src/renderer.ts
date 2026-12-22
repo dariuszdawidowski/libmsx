@@ -1,11 +1,11 @@
 import { checkPanLaw, monoGain, type PanLaw } from './pan.js'
 import type { Event, MidiFile } from './midi.js'
 import { integer, type TimePosition, type TempoMap } from './time.js'
-import { ProjectDocument } from './project.js'
+import type { ProjectDocument } from './project.js'
 import { Mixer, type Strip } from './mixer.js'
 import { Sampler, Part, Zone } from './sampler.js'
 import type { InstrumentDefinition } from './sfz.js'
-import { AudioSample } from './wav.js'
+import type { AudioSample } from './wav.js'
 
 /** Audio defaults shared by engine creation and offline rendering. */
 export interface AudioOptions {
@@ -49,8 +49,8 @@ export function audioSettings(options: AudioOptions) {
 }
 
 interface Source {
-  document: ProjectDocument
-  midi?: MidiFile
+  document: Pick<ProjectDocument, 'data'>
+  midi?: Pick<MidiFile, 'map'> & { tracks: { events: Event[] }[] }
   instruments: ReadonlyMap<string, InstrumentDefinition>
   sample: (track: string, region?: string) => AudioSample
 }
@@ -84,6 +84,9 @@ export class AudioProcessor {
   private frame = 0
   private mixer: Mixer
   private sampler: Sampler
+  private parts: Part[] = []
+  private byTrack = new Map<string, Part>()
+  private initial?: ReturnType<Sampler['capture']>
 
   /** Longest insert delay in frames, excluding device and block delivery time. */
   get latencyFrames() {
@@ -108,11 +111,9 @@ export class AudioProcessor {
   }
 
   /** Prepares all regions and orders events by frame, tick and MIDI track before processing starts. */
-  constructor(source: Source, options: ProcessorOptions) {
+  constructor(source: Source, options: ProcessorOptions, live = false) {
     const { document, midi } = source
     const data = document.data
-    // Revalidate mutable routing before compiling the graph.
-    new ProjectDocument(data, document.file)
     const { sampleRate, blockSize, polyphony, seed, panLaw } = audioSettings(options)
     this.sampleRate = sampleRate
     this.blockSize = blockSize
@@ -129,7 +130,7 @@ export class AudioProcessor {
         const sample = source.sample(id),
           start = t.start ? this.at(t.start) : 0,
           end = start + Math.ceil((sample.frameCount * sampleRate) / sample.sampleRate)
-        if (!strip.settings.mute)
+        if (live || !strip.settings.mute)
           this.clips.push({
             sample,
             strip,
@@ -140,13 +141,16 @@ export class AudioProcessor {
         duration = Math.max(duration, end)
         continue
       }
-      if (strip.settings.mute) continue
+      if (!live && strip.settings.mute) continue
       const track = midi?.tracks[t.midi],
         definition = source.instruments.get(id)
       if (!track || !definition) throw Error('Missing MIDI or instrument for ' + id)
       const part = new Part(strip, id, seed)
+      this.parts.push(part)
+      this.byTrack.set(id, part)
       for (const region of definition.regions) {
         const zone = new Zone(region, source.sample(id, region.sample), sampleRate, panLaw)
+        part.zones.push(zone)
         for (let key = region.lokey; key <= region.hikey; key++) part.keys[key].push(zone)
       }
       for (const event of track.events) {
@@ -161,6 +165,7 @@ export class AudioProcessor {
         })
       }
     }
+    if (live) this.initial = this.sampler.capture(this.parts)
     this.durationFrames = integer(duration, 'duration')
     this.queue.sort((a, b) => a.frame - b.frame || a.event.tick - b.event.tick || a.track - b.track)
     // Pair overlapping notes FIFO once, independently of voice stealing or sample length.
@@ -178,6 +183,51 @@ export class AudioProcessor {
         notes.set(key, ids)
       } else item.trigger = ids.shift() ?? -1
     }
+  }
+
+  /** Prepare a fast seek on the control thread, preserving MIDI and sample state without rendering the prefix. */
+  checkpoint(frame: number) {
+    if (!this.initial) throw Error('Checkpoints require a live processor')
+    integer(frame, 'frame', 0, this.durationFrames)
+    this.sampler.restore(this.parts, this.initial)
+    let cursor = 0,
+      last = 0
+    while (cursor < this.queue.length && this.queue[cursor].frame < frame) {
+      const item = this.queue[cursor++]
+      if (item.frame > last) this.sampler.advance(item.frame - last)
+      this.sampler.dispatch(item.part, item.event, item.trigger)
+      last = item.frame
+    }
+    if (frame > last) this.sampler.advance(frame - last)
+    return { frame, cursor, sampler: this.sampler.capture(this.parts) }
+  }
+
+  /** Restore prepared state at a discontinuity. Insert histories restart at the new position. */
+  restore(point: ReturnType<AudioProcessor['checkpoint']>) {
+    this.frame = point.frame
+    this.cursor = point.cursor
+    this.sampler.restore(this.parts, point.sampler)
+    this.mixer.reset()
+  }
+
+  /** Apply fader, mute and solo updates without rebuilding the event schedule. */
+  refresh(data: ProjectDocument['data']) {
+    this.mixer.refresh(data)
+  }
+
+  /** Dispatch a live key independently of scheduled MIDI trigger IDs. */
+  input(id: string, event: Event, trigger: number, oneShot = false) {
+    const part = this.byTrack.get(id)
+    if (part) this.sampler.dispatch(part, event, trigger, oneShot)
+  }
+
+  /** Render pad voices while stopped without advancing the backing track. */
+  audition(left: Float32Array, right: Float32Array) {
+    if (!this.sampler.activeInput) return
+    const frames = Math.min(this.blockSize, left.length)
+    this.mixer.clear(frames)
+    this.sampler.process(0, frames, true)
+    this.mixer.finish(left, right, frames)
   }
 
   /** Resolves an absolute frame. Only musical positions require a MIDI map. */
@@ -235,29 +285,4 @@ export class AudioProcessor {
     this.mixer.finish(left, right, frames)
     this.frame = end
   }
-}
-
-/** Consumes a fresh processor from frame zero and returns only the selected interval as stereo PCM. */
-export function renderPCM(processor: AudioProcessor, options: RenderOptions) {
-  const { sampleRate, blockSize } = processor
-  const start = options.start ? processor.at(options.start) : 0
-  const stop = options.end ? processor.at(options.end) : processor.durationFrames
-  if (stop < start) throw RangeError('End precedes start')
-  const end = integer(stop + processor.at({ seconds: options.tailSeconds ?? 0 }), 'end')
-  const count = integer(end - start, 'render length', 1)
-  const channels = [new Float32Array(count), new Float32Array(count)]
-  const l = new Float32Array(blockSize),
-    r = new Float32Array(blockSize)
-  // Run the prefix to reconstruct envelopes, sustain and deterministic variation.
-  while (processor.position < end) {
-    const pos = processor.position,
-      n = Math.min(blockSize, end - pos)
-    processor.process(l, r, n)
-    if (pos + n <= start) continue
-    const skip = Math.max(start - pos, 0),
-      out = pos + skip - start
-    channels[0].set(l.subarray(skip, n), out)
-    channels[1].set(r.subarray(skip, n), out)
-  }
-  return new AudioSample(channels, sampleRate)
 }

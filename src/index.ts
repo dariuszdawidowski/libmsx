@@ -4,6 +4,16 @@ export * from './resources.js'
 export * from './samples.js'
 export * from './sfz.js'
 export * from './wav.js'
-export { MusicEngine, Song, type Diagnostic } from './engine.js'
+export { MusicEngine, Song, Instrument, type Diagnostic } from './engine.js'
 export { AudioProcessor, type AudioOptions, type ProcessorOptions, type RenderOptions } from './renderer.js'
 export { createEffect, type AudioEffect, type EffectSettings } from './effects.js'
+
+export {
+  WebAudioBackend,
+  type AudioBackend,
+  type PlaybackOptions,
+  type AudioReport,
+  type AudioConnection,
+} from './backend.js'
+export { Transport, type Key, type LoopRange, type TransportEvent } from './transport.js'
+export { LivePlayer, type LiveData, type Command, type State as TransportState } from './live.js'

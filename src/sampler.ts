@@ -82,7 +82,9 @@ export class Part {
   readonly pedal = new Uint8Array(16)
   /** Pitch multipliers per channel. A value of one preserves tuning. */
   readonly bend = new Float64Array(16).fill(1)
-  private state: number
+  /** PRNG cursor saved with MIDI controller state at transport boundaries. */
+  state: number
+  readonly zones: Zone[] = []
 
   /** Derives a deterministic random stream from the project seed and track ID. */
   constructor(
@@ -111,16 +113,18 @@ class Voice {
   pos = 0
   speed = 0
   amplitude = 0
+  oneShot = false
   releasing = false
   sustained = false
   releaseAge = 0
   releaseLevel = 0
 
-  start(part: Part, z: Zone, channel: number, key: number, velocity: number, trigger: number) {
+  start(part: Part, z: Zone, channel: number, key: number, velocity: number, trigger: number, oneShot = false) {
     const v = z.region.values
     this.part = part
     this.zone = z
     this.channel = channel
+    this.oneShot = oneShot
     this.trigger = trigger
     this.pos = v.offset ?? 0
     this.speed = z.ratio * 2 ** (((key - z.region.pitch_keycenter) * (v.pitch_keytrack ?? 100)) / 1200)
@@ -132,7 +136,7 @@ class Voice {
   }
 
   release() {
-    if (this.releasing || this.zone.region.loop_mode === 'one_shot') return
+    if (this.releasing || this.oneShot || this.zone.region.loop_mode === 'one_shot') return
     this.sustained = false
     this.releasing = true
     this.releaseAge = 0
@@ -147,9 +151,20 @@ class Voice {
     )
   }
 
+  // Seek across an event-free span without synthesizing every intervening sample.
+  advance(frames: number) {
+    const z = this.zone
+    const loop = z.region.loop_mode === 'loop_continuous' || (z.region.loop_mode === 'loop_sustain' && !this.releasing)
+    this.pos += frames * this.speed * this.part.bend[this.channel]
+    if (loop && this.pos >= z.loopEnd) this.pos = z.loopStart + ((this.pos - z.loopStart) % (z.loopEnd - z.loopStart))
+    this.age += frames
+    if (this.releasing) this.releaseAge += frames
+    if ((!loop && this.pos >= z.end) || (this.releasing && this.releaseAge >= z.release)) this.active = false
+  }
+
   process(from: number, to: number) {
     const z = this.zone,
-      mode = z.region.loop_mode
+      mode = this.oneShot ? 'one_shot' : z.region.loop_mode
     const looping = mode === 'loop_continuous' || (mode === 'loop_sustain' && !this.releasing)
     const end = looping ? z.loopEnd : z.end,
       span = end - z.loopStart
@@ -197,6 +212,53 @@ export class Sampler {
     this.voices = Array.from({ length: polyphony }, () => new Voice())
   }
 
+  /** Advances active envelopes and sample cursors between MIDI events during a silent seek. */
+  advance(frames: number) {
+    for (const v of this.voices) if (v.active) v.advance(frames)
+  }
+
+  /** Store only mutable playback state. Zone and part indices avoid copying PCM at every seek. */
+  capture(parts: Part[]) {
+    return {
+      parts: parts.map((p) => ({
+        sequence: p.sequence.slice(),
+        pedal: p.pedal.slice(),
+        bend: p.bend.slice(),
+        state: p.state,
+      })),
+      voices: this.voices.flatMap((v, index) => {
+        if (!v.active) return []
+        const { part, zone, ...fields } = v
+        return [{ index, part: parts.indexOf(part), zone: part.zones.indexOf(zone), fields }]
+      }),
+    }
+  }
+
+  /** Restores a snapshot from the same prepared arrangement. */
+  restore(parts: Part[], saved: ReturnType<Sampler['capture']>) {
+    for (const v of this.voices) v.active = false
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i],
+        snapshot = saved.parts[i]
+      part.sequence.set(snapshot.sequence)
+      part.bend.set(snapshot.bend)
+      part.pedal.set(snapshot.pedal)
+      part.state = snapshot.state
+    }
+    for (const item of saved.voices) {
+      const voice = this.voices[item.index]
+      Object.assign(voice, item.fields)
+      voice.part = parts[item.part]
+      voice.zone = voice.part.zones[item.zone]
+    }
+  }
+
+  /** Whether another block is needed for an unaccompanied instrument. */
+  get activeInput() {
+    for (const v of this.voices) if (v.active && v.trigger < 0) return true
+    return false
+  }
+
   private allocate() {
     // Prefer releasing voices, then the lowest level and finally the oldest trigger.
     let best = this.voices[0]
@@ -213,7 +275,7 @@ export class Sampler {
   }
 
   /** Applies a scheduled event. A matching trigger ID links a release to its original note and layers. */
-  dispatch(part: Part, event: Event, trigger: number) {
+  dispatch(part: Part, event: Event, trigger: number, oneShot = false) {
     if (!('channel' in event)) return
     const ch = event.channel
     if (event.type === 'noteOn' && event.velocity) {
@@ -243,7 +305,7 @@ export class Sampler {
             )
               voice.active = false
           }
-        this.allocate().start(part, zone, ch, key, velocity, trigger)
+        this.allocate().start(part, zone, ch, key, velocity, trigger, oneShot)
       }
       return
     }
@@ -265,7 +327,7 @@ export class Sampler {
   }
 
   /** Adds active voices to their strips over the half-open frame range within the current block. */
-  process(from: number, to: number) {
-    for (const v of this.voices) if (v.active) v.process(from, to)
+  process(from: number, to: number, inputOnly = false) {
+    for (const v of this.voices) if (v.active && (!inputOnly || v.trigger < 0)) v.process(from, to)
   }
 }

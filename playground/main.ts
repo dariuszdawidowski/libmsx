@@ -1,3 +1,4 @@
+import { inspect, resetSession } from './session.js'
 const form = document.querySelector('form')!,
   output = document.querySelector('pre')!
 const render = document.querySelector<HTMLButtonElement>('#render')!,
@@ -25,6 +26,7 @@ function selectMix(effects: boolean) {
 }
 
 function reset() {
+  resetSession()
   worker?.terminate()
   for (const mix of mixes.values()) URL.revokeObjectURL(mix.url)
   mixes.clear()
@@ -75,6 +77,9 @@ form.onsubmit = (event) => {
     }
   }
   worker.postMessage({ file })
+  void inspect(file).catch((error) => {
+    statusLine.textContent = String(error)
+  })
 }
 
 function requestMix(effects: boolean) {

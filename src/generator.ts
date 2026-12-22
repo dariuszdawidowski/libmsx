@@ -1,3 +1,5 @@
+import { Performance, validateVariation, type Variation, type PhraseMode } from './variation.js'
+export type { Variation, PhraseMode }
 import { integer } from './time.js'
 import type { Event, MidiFile } from './midi.js'
 
@@ -12,6 +14,9 @@ export interface Pattern {
 /** One independently repeating layer, keyed by its destination project track ID. */
 export interface Sequence {
   patterns: string[]
+  /** Repeating performance steps, one per phrase even while holding a selection. */
+  cycle?: PhraseMode[]
+  variation?: Variation
   /** Relative weights opt into seeded selection. Without weights, play the list in order. */
   weights?: number[]
   /** Layers with the same shuffle name play matching phrase indices once per round. */
@@ -124,6 +129,7 @@ export function phrase(source: Event[], start: number, bars: number, sourcePPQ: 
 
 /** Validate a pattern sequence against the available phrase lengths. */
 export function validateSequence(s: Sequence, bank: Record<string, { bars: number }>, path: string) {
+  validateVariation(s, path)
   if (!Array.isArray(s.patterns) || !s.patterns.length) throw Error(path + '.patterns: expected a nonempty array')
   if (s.shuffle !== undefined) {
     if (typeof s.shuffle !== 'string' || !s.shuffle.trim()) throw Error(path + '.shuffle: expected group name')
@@ -158,6 +164,8 @@ export function validateSequence(s: Sequence, bank: Record<string, { bars: numbe
 export class Generator {
   readonly bars: number
   private hash: number
+  private track: string
+  private seed: number
   private total: number
   private order: number[]
   private round = -1
@@ -175,7 +183,15 @@ export class Generator {
     seed?: number
   }) {
     this.bars = validateSequence(sequence, bank, 'generator.' + track)
-    this.sequence = { ...sequence, patterns: [...sequence.patterns], weights: sequence.weights?.slice() }
+    this.track = track
+    this.seed = seed
+    this.sequence = {
+      ...sequence,
+      cycle: sequence.cycle?.slice(),
+      variation: sequence.variation && { ...sequence.variation },
+      patterns: [...sequence.patterns],
+      weights: sequence.weights?.slice(),
+    }
     this.hash = integer(seed, 'seed', 0, 0xffffffff)
     const key = sequence.shuffle ?? track
     for (let i = 0; i < key.length; i++) this.hash = Math.imul(this.hash ^ key.charCodeAt(i), 16777619)
@@ -212,6 +228,23 @@ export class Generator {
       }
     }
     return order[group % n]
+  }
+
+  /** Return detached, phrase-relative MIDI events for the requested bar, including performance variations. */
+  perform({ bar, bank, ppq }: { bar: number; bank: Record<string, Clip>; ppq: number }) {
+    integer(ppq, 'ppq', 1, 32767)
+    const id = this.pick({ bar })
+    if (!Object.hasOwn(bank, id) || bank[id].bars !== this.bars) throw Error('Missing or incompatible clip ' + id)
+    const slot = Math.floor((bar - 1) / this.bars)
+    const performance = new Performance(
+      bank,
+      { ...this.sequence, patterns: [id], fill: undefined },
+      this.track,
+      this.seed,
+      ppq,
+    )
+    const events = performance.select(id, slot).events.map(({ event }) => ({ ...event }))
+    return { id, startBar: slot * this.bars + 1, bars: this.bars, mode: performance.mode(slot), events }
   }
 
   /** Select the phrase covering the given one-based bar, including periodic fills. */

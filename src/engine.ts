@@ -1,4 +1,5 @@
-import { Generator, checkMeter, extractPattern, phrase, type Clip } from './generator.js'
+import { Performance } from './variation.js'
+import { Generator, checkMeter, extractPattern, phrase, type Clip, type Sequence } from './generator.js'
 import { integer } from './time.js'
 import { WebAudioBackend, type PlaybackOptions, type AudioBackend } from './backend.js'
 import { Transport, type LoopRange, type Key } from './transport.js'
@@ -39,6 +40,9 @@ type Load = { file: string }
 export class Song {
   /** UI clock and controls for this arrangement. No device opens until prepare or play. */
   readonly transport: Transport
+  /** Include note transformations in newly prepared sessions and exports. Rest steps stay active. */
+  variations = true
+
   private sessionSeed?: number
   private savedMidi?: Uint8Array
   private holds = new Map<string, Promise<void>>()
@@ -74,6 +78,25 @@ export class Song {
       playback.calibration?.offset.milliseconds,
     )
     if (existing) this.savedMidi = midi?.encode()
+  }
+
+  private sequenceSettings(sequence: Sequence): Sequence {
+    return {
+      ...sequence,
+      variation: undefined,
+      cycle: sequence.cycle?.map((step) => (step === 'rest' ? 'rest' : 'original')),
+    }
+  }
+
+  private arrangement() {
+    const data = this.document.data
+    if (this.variations || !data.generator) return data
+    return {
+      ...data,
+      generator: Object.fromEntries(
+        Object.entries(data.generator).map(([id, seq]) => [id, this.sequenceSettings(seq)]),
+      ),
+    }
   }
 
   /** Optional project title, independent of the file name. */
@@ -155,7 +178,7 @@ export class Song {
       samples.set(id, bank)
     }
     return {
-      data: structuredClone(document.data),
+      data: structuredClone(this.arrangement()),
       patterns: this.bank,
       midi: midi ? { ppq: midi.ppq, tracks: midi.tracks.map((t) => ({ events: t.events })) } : undefined,
       instruments,
@@ -178,24 +201,22 @@ export class Song {
   /** Inspect a generated phrase at a one-based bar without moving the audio clock. Event ticks are absolute. */
   phrase({ track, bar }: { track: string; bar: number }) {
     this.check()
-    const sequences = this.document.data.generator
+    const sequences = this.arrangement().generator
     if (!this.midi || !sequences || !Object.hasOwn(sequences, track)) throw Error('Unknown generator ' + track)
     const layer = new Generator({ sequence: sequences[track], bank: this.bank, track, seed: this.seed })
-    const id = layer.pick({ bar })
-    const startBar = Math.floor((bar - 1) / layer.bars) * layer.bars + 1
-    const base = (startBar - 1) * 4 * this.midi.ppq
+    const phrase = layer.perform({ bar, bank: this.bank, ppq: this.midi.ppq })
+    const base = (phrase.startBar - 1) * 4 * this.midi.ppq
     const channel = this.document.data.track[track].channel
-    const events = this.bank[id].events
-      .filter(({ event }) => 'channel' in event && (channel === undefined || channel === event.channel))
-      .map(({ event }) => ({ ...event, tick: event.tick + base }))
-    return { id, startBar, bars: layer.bars, events }
+    phrase.events = phrase.events.filter((e) => 'channel' in e && (channel === undefined || channel === e.channel))
+    for (const event of phrase.events) event.tick += base
+    return phrase
   }
 
   /** Materialize a finite Type 1 arrangement with a conductor and one track per instrument. */
   generate({ bars = this.document.data.project.bars ?? 16, seed = this.seed }: { bars?: number; seed?: number } = {}) {
     this.check()
     const midi = this.midi,
-      data = this.document.data
+      data = this.arrangement()
     if (!midi || !Object.keys(data.generator ?? {}).length) throw Error('Expected a pattern project')
     const length = integer(bars, 'bars', 1, 1024) * 4 * midi.ppq
     const conductor: Event[] = midi.tracks.flatMap((track) =>
@@ -211,10 +232,11 @@ export class Song {
       const events: Event[] = [{ type: 'trackName', tick: 0, text: id }]
       const sequence = data.generator && Object.hasOwn(data.generator, id) ? data.generator[id] : undefined
       const layer = sequence ? new Generator({ sequence, bank: this.bank, track: id, seed }) : undefined
+      const performance = sequence ? new Performance(this.bank, sequence, id, seed, midi.ppq) : undefined
       for (let offset = 0; offset < bars; offset += layer?.bars ?? bars) {
         const base = offset * 4 * midi.ppq
         const remaining = bars - offset
-        const clip = layer ? this.bank[layer.pick({ bar: offset + 1 })] : undefined
+        const clip = layer ? performance!.select(layer.pick({ bar: offset + 1 }), offset / layer.bars) : undefined
         const entries: Clip['events'] =
           clip && clip.bars <= remaining
             ? clip.events
@@ -303,7 +325,7 @@ export class Song {
     new ProjectDocument(document.data, document.file)
     return new AudioProcessor(
       {
-        document,
+        document: { data: this.arrangement() },
         midi,
         patterns: this.bank,
         instruments,

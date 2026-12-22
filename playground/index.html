@@ -9,7 +9,7 @@
   </head>
   <body>
     <header>
-      <strong>libmsx <small>/ 0.6.0</small></strong
+      <strong>libmsx <small>/ 0.7.0</small></strong
       ><span>SESSION MONITOR</span>
     </header>
     <form>
@@ -20,6 +20,11 @@
       </select>
       <input aria-label="Project URL" value="/examples/Off-Center/off-center.msx" required />
       <button>Inspect</button>
+      <div id="take" hidden>
+        <label>Seed <input type="number" id="seed" min="0" max="4294967295" step="1" placeholder="Random" /></label>
+        <label><input id="variations" type="checkbox" checked /> Note variations</label>
+        <small>Apply with Inspect</small>
+      </div>
     </form>
     <p role="status" id="status"></p>
     <section id="live" hidden>

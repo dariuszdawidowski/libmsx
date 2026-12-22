@@ -1,9 +1,11 @@
+import { Performance } from './variation.js'
 import { Generator, type Clip, type Sequence } from './generator.js'
 import type { TempoMap } from './time.js'
 import type { Part, Sampler } from './sampler.js'
 
 /** One bounded cursor per layer. Empty phrases still advance at their musical boundary. */
 export class PatternStream {
+  private performance: Performance
   private generator: Generator
   private clip!: Clip
   private slot = 0
@@ -11,6 +13,7 @@ export class PatternStream {
   private base = 0
   private length: number
   private serial = 0
+  private span = 0
   frame = 0
   tick = 0
 
@@ -20,12 +23,15 @@ export class PatternStream {
     private channel: number | undefined,
     private map: TempoMap,
     private sampleRate: number,
-    private bank: Record<string, Clip>,
+    bank: Record<string, Clip>,
     sequence: Sequence,
     id: string,
     seed: number,
   ) {
     this.generator = new Generator({ sequence, bank, track: id, seed })
+    // A sparse take may keep only the highest source trigger plus its optional response.
+    for (const clip of Object.values(bank)) this.span = Math.max(this.span, clip.events.length + 1)
+    this.performance = new Performance(bank, sequence, id, seed, map.ppq)
     this.length = map.ppq * 4 * this.generator.bars
     this.select()
   }
@@ -33,7 +39,7 @@ export class PatternStream {
   private select() {
     this.base = this.slot * this.length
     const id = this.generator.pick({ bar: this.slot * this.generator.bars + 1 })
-    this.clip = this.bank[id]
+    this.clip = this.performance.select(id, this.slot)
     this.locate()
   }
 
@@ -47,7 +53,7 @@ export class PatternStream {
   advance(sampler: Sampler) {
     const item = this.clip.events[this.index]
     if (!item) {
-      this.serial += this.clip.events.length
+      this.serial += this.span
       this.slot++
       this.index = 0
       this.select()

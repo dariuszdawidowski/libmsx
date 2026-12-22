@@ -259,6 +259,8 @@ function validate(data: unknown, file: string) {
       'fill',
       'fillEvery',
       'shuffle',
+      'cycle',
+      'variation',
     ]) as unknown as Sequence
     const bars = validateSequence(seq, bank as Record<string, Pattern>, file + ': ' + key)
     if (seq.shuffle) {

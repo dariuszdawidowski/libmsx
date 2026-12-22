@@ -335,3 +335,42 @@ fillEvery = 8
 - Project.bars is the preview and default export length, 1 through 1024 bars
   (default 16). It does not stop live generation. Project.seed is an optional
   unsigned 32-bit integer. Omit it and the engine seed for a new take on load.
+
+### Phrase cycles and note variations
+
+Optional in version 1. This two-bar pattern plays unchanged, takes two
+different variations and then rests for two bars before the cycle repeats.
+
+```toml
+[generator.hihat]
+patterns = ["hats"]
+cycle = ["original", "vary", "vary", "rest"]
+
+[generator.hihat.variation]
+probability = 0.73
+protect = 92
+velocity = 13
+timing = 290
+repeat = 0.17
+```
+
+A nonempty cycle advances once per phrase, including fills and held choices.
+A rest emits no events and still advances selection. Existing tails may ring.
+Without a cycle, a variation table applies to every phrase. Without that table,
+vary plays the original. Source MIDI is never edited or quantized.
+
+| Field | Range and default | Meaning |
+| --- | --- | --- |
+| probability | 0–1, default 1 | Chance of keeping a note |
+| protect | integer 1–127, off by default | At or above this source velocity, keep the note and pitch. Timing, velocity and responses still apply |
+| velocity | integer 0–126, default 0 | Maximum velocity change either way, clamped to 1–127 |
+| timing | integer 0–268435455, default 0 | Maximum shift either way in ticks, constrained by adjacent events and bar boundaries. Duration stays fixed |
+| melody | 0–1, default 0 | Chance to borrow a different pitch from this channel in the same source bar |
+| octave | 0–1, default 0 | Chance of a one-octave shift after pitch selection |
+| low, high | integers 0–127, defaults 0 and 127 | Inclusive limits for new pitches, low ≤ high. Original pitches are never clamped |
+| repeat | 0–1, default 0 | Chance of a response at 55% velocity and half duration if the gap permits |
+| repeatTicks | integer 1–268435455, default nearest sixteenth note, minimum 1 tick | Distance between the two attacks |
+
+Pitch changes and responses require an isolated note with no intervening events
+before release. Responses must start in the same bar. The generator does not
+inspect SFZ key maps or infer chords. Choose bounds that suit the instrument.

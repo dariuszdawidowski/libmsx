@@ -419,3 +419,28 @@ Use extractPattern({ midi, pattern, ppq }) to prepare a relative clip from a
 MidiFile. See [pattern definitions](formats.md#midi-patterns-and-sequences)
 for units, note boundaries and meter limitations. The host chooses compatible
 musical material. This version does not infer chords or transpose phrases.
+
+### Comparing performances
+
+```ts
+const song = await engine.load({ file: 'examples/radio.msx', seed: 1994 })
+const phrase = song.phrase({ track: 'vibes', bar: 5 })
+console.log(phrase.id, phrase.mode, phrase.events)
+const varied = song.generate({ bars: 16 })
+song.variations = false
+const original = song.generate({ bars: 16 })
+await song.dispose()
+```
+
+Song.phrase returns the covering phrase with absolute event ticks. For a
+standalone Generator, use `layer.perform({ bar, bank, ppq })` with clips from
+extractPattern and their common PPQ. It returns id, startBar, bars, mode and
+detached events relative to the phrase start. Bars are one-based. Selection
+and note decisions depend on the seed and absolute phrase position, so seeking
+does not consume random draws.
+
+Song.variations defaults to true. Set it before preparing playback or creating
+a processor. Existing audio sessions keep their prepared settings. New renders,
+phrase inspection and generated MIDI use the current setting. Disabling it
+preserves shuffle, fills and rests. Saving the project preserves the authored
+[variation settings](formats.md#phrase-cycles-and-note-variations).

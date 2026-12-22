@@ -158,7 +158,11 @@ function display() {
     lastBar = pos.bar
     const current = song
     el('phrases').textContent = Object.keys(current.document.data.generator ?? {})
-      .map((track) => current.phrase({ track, bar: lastBar }).id)
+      .map((track) => {
+        const phrase = current.phrase({ track, bar: lastBar })
+        if (!phrase.events.length) return track + ' (rest)'
+        return phrase.id + (phrase.mode === 'vary' ? ' ~' : '')
+      })
       .join(' · ')
   }
   for (const draw of automation) draw(pos.frames)
@@ -245,9 +249,10 @@ export function resetSession() {
 }
 
 /** Load metadata before the first gesture. AudioContext creation stays in the play handler. */
-export async function inspect(file: string) {
+export async function inspect(file: string, seed?: number, vary = true) {
   const owner = (engine = new MusicEngine())
-  const session = await owner.load({ file })
+  const session = await owner.load({ file, seed })
+  if (!vary) session.variations = false
   if (engine !== owner) return
   song = session
   session.transport.calibrate({ milliseconds: input('offset').valueAsNumber || 0 })
@@ -257,6 +262,7 @@ export async function inspect(file: string) {
     if (event === 'error') report(session.transport.error)
   })
   const generated = Object.keys(session.document.data.generator ?? {}).length > 0
+  el('take').hidden = !generated
   el('phrases').hidden = !generated
   el('title').textContent = (session.title ?? 'Untitled') + (generated ? ' · ∞ · Seed ' + session.seed : '')
   el('state').textContent = 'Stopped'

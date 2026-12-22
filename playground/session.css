@@ -212,3 +212,15 @@ a,
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+#take:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+#seed {
+  width: 9rem;
+}

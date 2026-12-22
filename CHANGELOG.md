@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
+
+- Added phrase cycles, protected accents, probabilistic notes, timing and velocity
+  variation, local pitch choices, octave shifts and quiet responses.
+- Added Generator.perform and Song.variations for reproducible comparisons
+  in live sessions, MIDI and audio exports. The playground accepts a fixed radio seed.
 
 - Added synchronized shuffle groups and six contrasting sections in Endless radio,
   including three new MIDI themes, reed and pad parts.

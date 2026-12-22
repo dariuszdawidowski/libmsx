@@ -41,7 +41,13 @@ function reset() {
 }
 
 const example = document.querySelector<HTMLSelectElement>('#example')!
+const take = document.querySelector<HTMLElement>('#take')!
+const seedInput = document.querySelector<HTMLInputElement>('#seed')!
+const variations = document.querySelector<HTMLInputElement>('#variations')!
 example.onchange = () => {
+  take.hidden = example.value !== '/examples/radio.msx'
+  seedInput.value = ''
+  variations.checked = true
   form.querySelector('input')!.value = example.value
 }
 
@@ -82,9 +88,11 @@ form.onsubmit = (event) => {
     }
   }
   const current = worker
-  void inspect(file)
+  const seed = take.hidden || !seedInput.value ? undefined : seedInput.valueAsNumber
+  const vary = !!take.hidden || variations.checked
+  void inspect(file, seed, vary)
     .then((seed) => {
-      if (worker === current && seed !== undefined) current.postMessage({ file, seed })
+      if (worker === current && seed !== undefined) current.postMessage({ file, seed, vary })
     })
     .catch((error) => {
       if (worker === current) output.textContent = statusLine.textContent = String(error)

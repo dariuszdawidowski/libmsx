@@ -321,3 +321,40 @@ it('streams past the preview, seeks and loops reproducibly with bounded phrase c
   ])
   await engine.dispose()
 })
+
+it('matches generated audio across devices, seeks and dry comparisons', async () => {
+  const { engine, backend } = await setup()
+  const track = new MidiTrack()
+  track.add({ note: 60, velocity: 100, start: { ticks: 6 }, duration: { ticks: 3 } })
+  const midi = new MidiFile({ ppq: 4000, tracks: [track] })
+  const song = await engine.create({
+    file: 'variation.msx',
+    midi,
+    data: {
+      version: 1,
+      project: { midi: 'v.mid', bars: 3, seed: 42 },
+      track: { keys: { midi: 0, instrument: 'bank.sfz' } },
+      pattern: { a: { track: 0, bars: 1 } },
+      generator: {
+        keys: {
+          patterns: ['a'],
+          cycle: ['vary', 'rest', 'original'],
+          variation: { repeat: 1, repeatTicks: 12, velocity: 8, timing: 2 },
+        },
+      },
+    },
+  })
+  song.variations = false
+  expect(song.generate().tracks[1].notes.map((n) => n.startTick)).toEqual([6, 32006])
+  song.variations = true
+  expect(song.generate().tracks[1].notes).toHaveLength(3)
+  expect(song.phrase({ track: 'keys', bar: 2 }).events).toEqual([])
+  const expected = await song.renderToBuffer({ sampleRate: rate, blockSize: 73 })
+  await song.play()
+  const live = backend.pull(48000)
+  expect(live.every((v, i) => v === expected.channels[0][i])).toBe(true)
+  expect(live.slice(15, 24).some(Boolean)).toBe(true)
+  song.seek(at(12))
+  expect(backend.pull(16)).toEqual(live.slice(12, 28))
+  await engine.dispose()
+})

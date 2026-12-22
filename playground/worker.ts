@@ -2,10 +2,11 @@ import { MusicEngine, WavCodec, type Song } from '../src/index.js'
 const engine = new MusicEngine()
 let song: Song | undefined
 
-self.onmessage = async ({ data }: { data: { file?: string; seed?: number; effects?: boolean } }) => {
+self.onmessage = async ({ data }: { data: { file?: string; seed?: number; vary?: boolean; effects?: boolean } }) => {
   try {
     if (data.file) {
       song = await engine.load({ file: data.file, seed: data.seed })
+      if (data.vary === false) song.variations = false
       self.postMessage({ status: 'Decoding samples…' })
       await song.preload()
       const stats = engine.samples.stats()

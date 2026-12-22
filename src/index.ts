@@ -1,4 +1,12 @@
-export { Generator, extractPattern, type Pattern, type Sequence, type Clip } from './generator.js'
+export {
+  Generator,
+  extractPattern,
+  type Pattern,
+  type Sequence,
+  type Variation,
+  type PhraseMode,
+  type Clip,
+} from './generator.js'
 export * from './midi.js'
 export * from './project.js'
 export * from './resources.js'

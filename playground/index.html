@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+    <meta charset="utf-8" /><meta
+        name="viewport"
+        content="width=device-width, initial-scale=1"
+    />
+    <title>libmsx · Project inspector</title>
+    <style>
+        body {
+            background: #121917;
+            color: #f6faf8;
+            font: 17px system-ui;
+            max-width: 48rem;
+            margin: 10vh auto;
+            padding: 1rem;
+        }
+        strong {
+            color: #98f6bd;
+        }
+        input,
+        button {
+            padding: 0.8rem;
+            font: inherit;
+            border: 0;
+            border-radius: 0.3rem;
+        }
+        input {
+            width: 65%;
+        }
+        button {
+            background: #98f6bd;
+            cursor: pointer;
+        }
+        pre {
+            line-height: 1.75;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+    </style>
+    <strong>libmsx / 0.1.0</strong>
+    <h1>Project inspector</h1>
+    <form>
+        <input
+            aria-label="Project URL"
+            value="/examples/Off-Center/off-center.toml"
+            required
+        />
+        <button>Inspect</button>
+    </form>
+    <pre aria-live="polite">
+Enter a project URL to check its instruments and decode its samples.</pre>
+    <script type="module" src="./main.ts"></script>
+</html>

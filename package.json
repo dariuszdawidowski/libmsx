@@ -1,0 +1,80 @@
+{
+  "name": "libmsx",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "files": [
+    "dist",
+    "docs",
+    "CHANGELOG.md",
+    "ROADMAP.md"
+  ],
+  "sideEffects": false,
+  "dependencies": {
+    "midi-file": "^1.2.4",
+    "smol-toml": "^1.9.1",
+    "wavefile": "^11.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  },
+  "description": "Music projects, MIDI timing, SFZ instruments and WAV samples for Node.js and modern browsers",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./midi": {
+      "types": "./dist/midi.d.ts",
+      "import": "./dist/midi.js"
+    },
+    "./sfz": {
+      "types": "./dist/sfz.d.ts",
+      "import": "./dist/sfz.js"
+    },
+    "./samples": {
+      "types": "./dist/samples.d.ts",
+      "import": "./dist/samples.js"
+    },
+    "./wav": {
+      "types": "./dist/wav.d.ts",
+      "import": "./dist/wav.js"
+    },
+    "./project": {
+      "types": "./dist/project.d.ts",
+      "import": "./dist/project.js"
+    },
+    "./resources": {
+      "types": "./dist/resources.d.ts",
+      "import": "./dist/resources.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "import": "./dist/node.js"
+    },
+    "./web": {
+      "types": "./dist/web.d.ts",
+      "import": "./dist/web.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "dev": "vite --open /playground/",
+    "build": "vite build && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.playground.json --noEmit",
+    "test": "vitest run",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration",
+    "test:regression": "vitest run tests/regression",
+    "prepack": "npm run build",
+    "test:browser": "npm run build && node tests/browser.mjs"
+  }
+}

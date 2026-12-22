@@ -15,7 +15,7 @@ from libmsx/node and libmsx/web. Vite builds ESM and tsc emits declarations.
   payloads with `await song.preload()` to detect corrupt audio. These checks do
   not certify the validity of arbitrary untrusted binary inputs.
 - `await engine.load({ file })` returns a Song. Its tracks property lists IDs,
-  track(id) returns a settings snapshot, instruments maps IDs to definitions
+  track(id) exposes editable mix settings, instruments maps IDs to definitions
   and files lists unique WAV paths. Inspect document.data for project metadata.
   Reopen after changing resource bindings to rebuild references.
 - `await engine.create({ file, data, midi })` accepts ProjectData and an optional
@@ -49,3 +49,69 @@ from libmsx/node and libmsx/web. Vite builds ESM and tsc emits declarations.
   end: { frames: 100 } }) with exclusive end, normalize({ peak: -1 }) in dBFS,
   reverse(), fadeIn/fadeOut with frames or milliseconds and resample({ sampleRate }).
   Save with `await sample.save({ file, bitDepth: 24 })`.
+
+## Offline rendering
+
+```ts
+song.track('snare').gain = -3
+song.bus('drums').pan = -0.1
+song.master.gain = -2
+const pcm = await song.renderToBuffer({
+    tracks: ['kick', 'snare'],
+    start: { bar: 5 },
+    end: { bar: 9 },
+    sampleRate: 48000,
+    blockSize: 256,
+    seed: 42
+})
+const bytes = WavCodec.encode({ sample: pcm, bitDepth: 24 })
+```
+
+- MusicEngine and individual renders accept sampleRate (1..384000 Hz, default
+  44100), blockSize (1..65536 frames, default 256), polyphony (1..4096 voices,
+  default 128) and seed (unsigned 32-bit, default 0). An explicit render seed
+  overrides project seed, then engine seed. Each instrument has its own sequence.
+- Each render prepares a fresh processor and automatically preloads resources.
+  Output is a stereo AudioSample. Use song.render({ file, bitDepth, ...options })
+  to write WAV with a writable provider. The default bit depth is 24. An existing
+  destination is overwritten. Float PCM can exceed ±1. Integer exports clip.
+- The range is [start, end). By default it runs from zero to the later of the
+  last MIDI event and the end of the last audio clip, including muted tracks.
+  Set tailSeconds (nonnegative, default 0) to extend this interval for releases
+  and one-shots. The extension also processes subsequent events if present.
+  Explicit physical positions resolve directly to audio frames. A range render
+  processes the prefix from zero to reconstruct voices, controllers and variations.
+- Tracks accepts an array of track IDs. The selection intersects the current
+  mute and solo settings. Soloing a bus includes its descendants. Muted paths
+  do not compete for voices. Strip pan acts as stereo balance after mono source
+  panning. A mono SFZ voice uses equal-power pan. Mono clips start centered.
+- MIDI Note On/Off, CC64 sustain, CC120 all sound off, CC123 all notes off and
+  pitch bend (±2 semitones) affect sound. Other MIDI events are retained but
+  do not control the sampler. Voices are stolen from the quietest releasing
+  envelope first, then the quietest held envelope, oldest first on ties.
+  Stealing and choke cuts are immediate. Very abrupt cuts may click.
+- The full mix and WAV encoding are in memory. Rendering uses synchronous CPU
+  work after loading. The playground runs it in a worker to keep the UI responsive.
+  There is no live transport, effect chain, automatic quantization or stem batch
+  export in this version.
+
+## PCM blocks
+
+```ts
+const processor = await song.processor({ blockSize: 128 })
+const left = new Float32Array(processor.blockSize)
+const right = new Float32Array(processor.blockSize)
+while (processor.position < processor.durationFrames) {
+    const frames = Math.min(processor.blockSize, processor.durationFrames - processor.position)
+    processor.process(left, right, frames)
+    // Consume the first frames samples of each channel before the next call.
+}
+```
+
+The processor snapshots the schedule and mixer at creation. Use a new processor
+after edits. Its buffers must be distinct and large enough for 1..blockSize frames.
+Each call replaces the requested prefix and advances position. Processing beyond
+durationFrames is allowed for tails. meter(id) exposes linear peakLeft, peakRight,
+rmsLeft and rmsRight for the most recent block, defaulting to master. The returned
+meter object is reused. stolenVoices counts pool replacements. Drop the processor
+when done to release its own references to decoded samples.

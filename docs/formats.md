@@ -32,7 +32,7 @@ gain = -3.0
 
 Required tables are project and track. An empty track table is valid. Project
 metadata fields title, artist, album, genre, description and copyright are optional
-nonempty strings. Optional seed is an unsigned 32-bit integer reserved for playback.
+nonempty strings. Optional seed is an unsigned 32-bit integer used for region selection.
 Writers always emit `format = "libmsx"` before `version = 1`. Readers accept
 earlier v1 files without the marker and reject other format names.
 Only version 1 is accepted. Unknown fields, including effects and quantization, fail
@@ -53,7 +53,7 @@ routing must be acyclic. Omitting bus means master.
   seconds and milliseconds. Sample rate is a positive integer in Hz.
 - Mix fields are optional. Name is a nonempty string, gain is −120..24 dB
   (default 0), pan is −1..1 (default 0), mute and solo are booleans (default
-  false). Master accepts name, gain, pan and mute. These are settings only in v0.1.
+  false). Master accepts name, gain, pan and mute.
 
 Relative resources resolve against the referring document. Absolute local paths
 are supported in Node. Browser paths are URLs relative to the parent document.
@@ -95,7 +95,18 @@ hold, decay and release (0..100 seconds), ampeg_sustain (0..100 percent),
 offset, end, loop_start and loop_end (unsigned 32-bit frame indices), seq_length
 and seq_position (1..100), lorand and hirand (0..1), group and off_by (unsigned
 32-bit). Loop modes are no_loop, one_shot, loop_continuous and loop_sustain.
-This is data preparation only. No voice selection, envelope or DSP runs yet.
+The sampler uses inclusive end and loop_end frames. It performs linear interpolation,
+including across loop wraps, and defaults to no_loop. One-shot voices ignore note
+releases. Continuous loops also repeat during release. Sustain loops exit on
+release. Triggering a nonzero group immediately stops voices whose off_by matches
+that group on the same instrument. Sequence counters advance per channel and key.
+One random value per trigger selects every matching [lorand, hirand) interval.
+
+Delay, attack, hold, decay and release are linear in amplitude and default to zero
+seconds. Sustain defaults to 100%. The default velocity response is quadratic.
+Explicit velocity curves override that shape. amp_veltrack blends with constant
+gain, with negative values reversing the velocity axis. This is a supported subset
+of SFZ, not a guarantee of matching another sampler's output.
 
 ## WAV
 

@@ -14,6 +14,11 @@
             margin: 10vh auto;
             padding: 1rem;
         }
+        audio {
+            width: 100%;
+            margin-bottom: 1rem;
+        }
+        a,
         strong {
             color: #98f6bd;
         }
@@ -37,7 +42,7 @@
             overflow-wrap: anywhere;
         }
     </style>
-    <strong>libmsx / 0.1.0</strong>
+    <strong>libmsx / 0.2.0</strong>
     <h1>Project inspector</h1>
     <form>
         <input
@@ -49,5 +54,9 @@
     </form>
     <pre aria-live="polite">
 Enter a project URL to check its instruments and decode its samples.</pre>
+    <button id="render" hidden>Render WAV</button>
+    <p role="status"></p>
+    <audio controls hidden></audio>
+    <a download="libmsx-mix.wav" hidden>Download WAV</a>
     <script type="module" src="./main.ts"></script>
 </html>

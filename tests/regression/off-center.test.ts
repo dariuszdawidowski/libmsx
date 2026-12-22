@@ -72,4 +72,30 @@ describe.skipIf(!existsSync(root + 'Off-Center-SFZ.mid'))('Off Center', () => {
         ).toHaveLength(2)
         await engine.dispose()
     }, 30000)
+    it('renders a complete mix independently of block boundaries', async () => {
+        const engine = new MusicEngine()
+        try {
+            const song = await engine.load({ file: root + 'off-center.toml' })
+            const mix = await song.renderToBuffer({ blockSize: 257 })
+            expect(mix.frameCount).toBe(4954406)
+            const other = await song.renderToBuffer({ blockSize: 1024 })
+            for (const [index, channel] of mix.channels.entries()) {
+                let peak = 0,
+                    energy = 0
+                for (const x of channel) {
+                    peak = Math.max(peak, Math.abs(x))
+                    energy += x * x
+                }
+                expect(peak).toBeLessThan(1)
+                expect(Math.sqrt(energy / channel.length)).toBeGreaterThan(0.01)
+                expect(
+                    Buffer.from(channel.buffer).equals(
+                        Buffer.from(other.channels[index].buffer),
+                    ),
+                ).toBe(true)
+            }
+        } finally {
+            await engine.dispose()
+        }
+    }, 60000)
 })

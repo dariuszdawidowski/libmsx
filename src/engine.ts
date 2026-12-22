@@ -1,3 +1,12 @@
+import {
+    AudioProcessor,
+    renderPCM,
+    audioSettings,
+    type AudioOptions,
+    type ProcessorOptions,
+    type RenderOptions,
+} from './renderer.js'
+import type { Encoding } from './wav.js'
 import { MidiFile, type TimePosition } from './midi.js'
 import { ProjectDocument, mix, type ProjectData } from './project.js'
 import { resources, type ResourceProvider } from './resources.js'
@@ -21,6 +30,7 @@ export class Song {
         private provider: ResourceProvider,
         private manager: SampleManager,
         private detach: () => void,
+        private defaults: AudioOptions = {},
         existing = false,
     ) {
         if (existing) this.savedMidi = midi?.encode()
@@ -34,15 +44,84 @@ export class Song {
     track(id: string) {
         const tracks = this.document.data.track
         if (!Object.hasOwn(tracks, id)) throw Error('Unknown track ' + id)
-        return {
-            ...mix(tracks[id]),
-            ...tracks[id],
-            definition: this.instruments.get(id),
-        }
+        const track = tracks[id]
+        const definition = this.instruments.get(id)
+        // Keep defaults and compiled definitions out of serialized project data.
+        return new Proxy(track, {
+            get(target, key) {
+                if (key === 'definition') return definition
+                return Reflect.get(target, key) ?? Reflect.get(mix(), key)
+            },
+        }) as typeof track &
+            ReturnType<typeof mix> & {
+                readonly definition?: InstrumentDefinition
+            }
+    }
+    bus(id: string) {
+        const buses = this.document.data.bus
+        if (!buses || !Object.hasOwn(buses, id))
+            throw Error('Unknown bus ' + id)
+        return buses[id]
+    }
+    get master() {
+        return (this.document.data.master ??= {})
+    }
+    async processor(options: ProcessorOptions = {}) {
+        await this.preload()
+        const samples = new Map(
+            await Promise.all(
+                this.files.map(
+                    async (file) =>
+                        [file, await this.manager.load({ file })] as const,
+                ),
+            ),
+        )
+        this.check()
+        const { document, midi, instruments, provider } = this
+        return new AudioProcessor(
+            {
+                document,
+                midi,
+                instruments,
+                sample: (id, region) => {
+                    const t = document.data.track[id]
+                    const file = provider.resolve(
+                        t.audio ?? t.instrument!,
+                        document.file,
+                    )
+                    const key =
+                        region === undefined
+                            ? file
+                            : provider.resolve(region, file)
+                    const sample = samples.get(key)
+                    if (!sample) throw Error('Missing decoded sample ' + key)
+                    return sample
+                },
+            },
+            {
+                ...this.defaults,
+                seed: document.data.project.seed ?? this.defaults.seed,
+                ...options,
+            },
+        )
+    }
+    async renderToBuffer(options: RenderOptions = {}) {
+        return renderPCM(await this.processor(options), options)
+    }
+    async render({
+        file,
+        bitDepth = 24,
+        ...options
+    }: RenderOptions & Encoding & Load) {
+        const pcm = await this.renderToBuffer(options)
+        await pcm.save({ file, provider: this.provider, bitDepth })
     }
     time(position: TimePosition, options?: { sampleRate: number }) {
         if (!this.midi) throw Error('Time map requires MIDI')
-        return this.midi.time(position, options)
+        return this.midi.time(
+            position,
+            options ?? { sampleRate: this.defaults.sampleRate ?? 44100 },
+        )
     }
     private check() {
         if (this.closed) throw Error('Song disposed')
@@ -136,7 +215,12 @@ export class MusicEngine {
     private songs = new Set<Song>()
     private disposed = false
     readonly samples: SampleManager
-    constructor({ provider }: { provider?: ResourceProvider } = {}) {
+    private defaults: AudioOptions
+    constructor({
+        provider,
+        ...options
+    }: { provider?: ResourceProvider } & AudioOptions = {}) {
+        this.defaults = audioSettings(options)
         this.provider = resources(provider)
         this.samples = new SampleManager({ provider })
     }
@@ -262,6 +346,7 @@ export class MusicEngine {
             result.provider,
             this.samples,
             () => this.songs.delete(song),
+            this.defaults,
             !source?.midi,
         )
         this.songs.add(song)

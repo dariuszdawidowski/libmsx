@@ -35,7 +35,7 @@ try {
     })
     assert.deepEqual(result, [32640, 0.5, 1, 60])
     if (existsSync('examples/Off-Center/off-center.toml')) {
-        await page.click('button')
+        await page.click('form button')
         await page.waitForFunction(
             () =>
                 document
@@ -46,6 +46,19 @@ try {
         const text = await page.textContent('pre')
         assert.match(text, /88 WAV files/)
         console.log(text)
+        await page.click('#render')
+        await page.waitForFunction(
+            () =>
+                document.querySelector('audio').duration > 0 ||
+                document.querySelector('p').textContent.includes('Error'),
+            null,
+            { timeout: 60000 },
+        )
+        const duration = await page
+            .locator('audio')
+            .evaluate((audio) => audio.duration)
+        assert.ok(Math.abs(duration - 4954406 / 44100) < 0.001)
+        console.log('Rendered WAV duration', duration)
     }
     console.log('Chrome smoke test passed')
 } finally {

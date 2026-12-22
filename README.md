@@ -1,13 +1,14 @@
 # libmsx
 
 A TypeScript music library for Node.js 22.12+ and modern browsers using ESM.
-Version 0.1.0 reads and writes music projects, MIDI, SFZ and WAV. It prepares
-instruments and PCM samples in memory. Playback and mix rendering are future work.
+Version 0.2.0 sequences MIDI, plays SFZ voices into stereo PCM, mixes audio
+tracks and buses and renders offline WAV. No audio device is required.
 
 ## Quick start
 
 From a checkout, run `npm ci` and `npm run build`. Use `npm run dev` for the
-Vite project inspector. It accepts a project URL. The optional local Off Center
+Vite project inspector. Enter a project URL, choose **Inspect**, then **Render WAV**
+to listen to or download the finished mix. The optional local Off Center
 session is excluded from Git and npm.
 
 ```ts
@@ -17,11 +18,21 @@ const engine = new MusicEngine()
 try {
     const song = await engine.load({ file: './examples/Off-Center/off-center.toml' })
     console.log(song.title, song.midi?.ppq, song.tracks)
-    await song.preload()
+    await song.render({ file: "mix.wav", sampleRate: 44100, bitDepth: 24 })
     console.log(engine.samples.stats())
 } finally {
     await engine.dispose()
 }
+```
+
+The example uses a writable Node provider. For the browser, use
+`song.renderToBuffer()` and `WavCodec.encode({ sample })`. Real-time audio
+output and transport are planned for 0.3. See [offline rendering](docs/api.md#offline-rendering).
+
+To render from the repository after building:
+
+```sh
+node examples/render.mjs examples/Off-Center/off-center.toml mix.wav
 ```
 
 Create MIDI without any external resources:

@@ -5,3 +5,9 @@ export * from './samples.js'
 export * from './sfz.js'
 export * from './wav.js'
 export { MusicEngine, Song, type Diagnostic } from './engine.js'
+export {
+    AudioProcessor,
+    type AudioOptions,
+    type ProcessorOptions,
+    type RenderOptions,
+} from './renderer.js'

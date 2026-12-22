@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0
+
+- Added sample-accurate MIDI scheduling, a polyphonic SFZ sampler, pitched
+  sample playback, envelopes, loops, sustain, choke groups and seeded variations.
+- Added stereo mixing, bus routing, mute, solo, gain, balance and block meters.
+- Added block processing, offline stereo PCM and WAV export, selection and ranges.
+- Added a browser worker for offline rendering, WAV preview and download.
+
 ## 0.1.0
 
 - Added ESM data modules, strict TypeScript declarations and Vite inspector.

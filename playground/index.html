@@ -9,10 +9,14 @@
   </head>
   <body>
     <header>
-      <strong>libmsx <small>/ 0.4.0</small></strong
+      <strong>libmsx <small>/ 0.5.0</small></strong
       ><span>SESSION MONITOR</span>
     </header>
     <form>
+      <select aria-label="Example project" id="example">
+        <option value="/examples/Off-Center/off-center.msx">Off Center</option>
+        <option value="/examples/dub.msx">Dub mix</option>
+      </select>
       <input aria-label="Project URL" value="/examples/Off-Center/off-center.msx" required />
       <button>Inspect</button>
     </form>

@@ -143,7 +143,7 @@ Inserts run in declaration order on the summed stereo input of each strip,
 before its gain and balance. An empty or omitted chain leaves the signal unchanged.
 The processor builds fresh state for each enabled insert. A bypassed insert is
 omitted at preparation time. Pass effects: false to processor, render or
-renderToBuffer to skip all inserts while retaining mixer settings and pan law.
+renderToBuffer to skip all inserts and auxiliary sends while retaining main routing, automation and pan law.
 Change settings before creating the next processor. For file syntax and defaults
 see [insert effects](formats.md#insert-effects).
 
@@ -162,9 +162,37 @@ eq.reset()
 
 AudioEffect exposes latencyFrames, process(left, right, frames) and reset().
 Processing modifies the specified prefix in place. Reset clears filter and detector
-history. All five built-ins use zero lookahead. processor.latencyFrames reports
+history, delay lines and generator state. All built-ins use zero lookahead. processor.latencyFrames reports
 the longest insert path in frames, currently zero. This excludes block delivery,
-device latency, filter phase response and time spent computing the audio.
+device latency, filter phase response, intentional wet delays, tape modulation
+and time spent computing audio. Use tailSeconds for offline echo and reverb
+tails. Live playback ends at the arrangement boundary and clears effect history
+on seek and loop wraps.
+
+## Parallel routing and automation
+
+```ts
+song.document.data.bus ??= {}
+song.document.data.bus.room = { effect: [{ type: 'reverb', decay: 1.4, mix: 1 }] }
+song.track('snare').send = [{ bus: 'room', gain: -12 }]
+song.track('bass').effect = [
+  { type: 'compressor', sidechain: 'kick', threshold: -22, ratio: 4, attack: 1 },
+]
+song.track('piano').automation = {
+  pan: [{ seconds: 0, value: -0.5 }, { seconds: 4, value: 0.5 }],
+}
+await song.render({ file: 'parallel.wav', tailSeconds: 2 })
+```
+
+Configure the routing and lanes before live preparation. Changes to base
+faders apply until the first automation point. Playground sliders for automated
+parameters display the curve at the audible position and are read-only.
+Soloing a return keeps its upstream sends and suppresses unrelated dry paths.
+Muting a track also silences its sends. An excluded or muted sidechain source
+provides silence. Include detector tracks in the same group when their interaction
+is important. For standalone compression, pass `detector: { left, right }` to
+createEffect with reusable Float32Array buffers. Fill them before each call.
+See [routing](formats.md#sends-and-sidechains) and [automation](formats.md#automation).
 
 ## Live playback
 
@@ -321,7 +349,7 @@ Omit groups for one WAV per project track or pass tracks to select a subset.
 Names start with an ASCII letter followed by letters, digits, underscores or
 hyphens. Names must be unique ignoring case. Every stem uses the same range,
 timeline length, sample rate and tail. Mute, solo, routing, gain, pan and track
-inserts remain active. Bus and master inserts default to bypass. Set sharedEffects
+inserts remain active. Auxiliary sends and bus and master inserts default to bypass. Set sharedEffects
 to true to process each isolated stem through those inserts separately or
 effects to false to bypass all inserts. Nonlinear processing and independent
 voice limits mean summed stems can differ from a full mix.

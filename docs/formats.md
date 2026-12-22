@@ -65,6 +65,63 @@ Relative resources resolve against the referring document. Absolute local paths
 are supported in Node. Browser paths are URLs relative to the parent document.
 Use a provider with access restrictions when reading untrusted projects.
 
+## Sends and sidechains
+
+Tracks and buses can send post-insert, post-fader stereo audio to additional
+buses. Each destination must be distinct from the main output and other sends.
+Send gain is −120..24 dB (default 0). Use fully wet effects on parallel returns.
+An external compressor detector reads the current frame of a named track or
+bus after its fader, including mute and automation. The detector adds no audio
+to the compressed path. Missing endpoints, self-references and feedback cycles
+across outputs, sends and detectors are rejected, including bypassed definitions.
+
+```toml
+[[track.snare.send]]
+bus = "echo"
+gain = -12
+
+[[bus.echo.effect]]
+type = "delay"
+time = 375
+feedback = 0.35
+mix = 1
+
+[[track.bass.effect]]
+type = "compressor"
+sidechain = "kick"
+threshold = -24
+ratio = 4
+attack = 1
+release = 150
+```
+
+## Automation
+
+Each track, bus and master accepts an optional automation table. Gain is an
+absolute level in dB (−120..24) and pan is absolute stereo balance (−1..1).
+Each lane contains at least one point with strictly increasing nonnegative
+times. Within a lane use either integer MIDI ticks (requires project.midi) or
+seconds. Tick positions follow the tempo map. Points resolve to output frames
+once at preparation. The last point on the same frame wins.
+
+```toml
+[track.piano.automation]
+pan = [{ ticks = 0, value = -0.5 }, { ticks = 130560, value = 0.5 }]
+
+[master.automation]
+gain = [
+  { seconds = 0, value = -12 },
+  { seconds = 2, value = -3, curve = "step" },
+  { seconds = 8, value = 0 },
+]
+```
+
+Before the first point, the mixer uses its base value. The outgoing curve
+defaults to `linear` in elapsed frames and parameter units (dB or pan).
+`step` holds the value until the next point. The last value persists.
+Automation never changes arrangement length. Live jumps reevaluate the lanes
+at the destination. Insert parameters and send gains are static in v0.5.
+
 ## Insert effects
 
 Use an ordered array of tables named `effect` on any track, bus or master.
@@ -106,13 +163,33 @@ is required. Other parameters are optional. Values in parentheses are defaults.
 
 | Type | Parameters and ranges |
 |---|---|
-| compressor | threshold −96..0 dBFS (−18), ratio 1..100 (3), attack 0..1000 ms (10), release 0..5000 ms (120), makeup −24..24 dB (0) |
+| gain | gain −120..24 dB (0) |
+| panner | stereo balance pan −1..1 (0) |
+| lowPass, highPass | frequency 10..96000 Hz (1000), q 0.1..20 (≈0.707) |
+| limiter | ceiling −24..0 dBFS (−1), release 0..5000 ms (80) |
+| bitcrusher | integer bits 2..24 (12), integer hold 1..256 frames (1) |
+| delay | time 0.1..4000 ms (250), feedback 0..0.98 (0.3), mix 0..1 (0.25) |
+| reverb | decay 0.1..12 seconds (1.2), mix 0..1 (0.2) |
+| tapeWobble | depth 0..10 ms (1.5), frequency 0.05..10 Hz (0.6) |
+| vinylNoise | level −120..0 dBFS (−48), crackle 0..100 impulses/s on average (4), integer seed 0..4294967295 (0) |
+| compressor | optional sidechain ID, threshold −96..0 dBFS (−18), ratio 1..100 (3), attack 0..1000 ms (10), release 0..5000 ms (120), makeup −24..24 dB (0) |
 | equalizer | frequency 10..96000 Hz (1000), gain −24..24 dB (0), q 0.1..20 (1) |
 | saturation | drive 0..1 (0.25), zero is neutral |
 | stereoWidth | width 0..2 (1), zero is mono, one preserves the input |
 | softClipper | input gain −24..24 dB (0), ceiling −24..0 dBFS (−1), knee depth 0..24 dB below ceiling (3) |
 
-The equalizer is one peaking biquad per insert. Frequency must be strictly
+Delay and reverb use a linear dry/wet blend. Delay rounds to the nearest
+sample with a one-frame minimum. Reverb uses four parallel feedback combs per
+channel with an approximate 60 dB decay time. Tape wobble uses a sinusoidally
+modulated delay of one frame plus 0..twice the depth, with linear interpolation.
+Depth zero bypasses modulation. Vinyl noise adds a continuous mono noise bed
+with impulses up to eight times its amplitude, even during silence. Reset
+restarts the seeded sequence. Bitcrusher quantizes amplitude and holds samples
+without dithering or anti-alias filtering. The stereo-linked limiter reacts
+immediately to sample peaks and releases exponentially. It is not a true-peak
+limiter. Gain after the limiter can exceed its ceiling.
+
+The equalizer and low/high-pass filters use one biquad per insert. Their frequency must be strictly
 below half the rendering sample rate. The compressor links both channels using
 the larger absolute input and a smoothed peak detector. Attack and release
 are exponential time constants. Saturation is a symmetric, non-oversampled

@@ -40,6 +40,11 @@ function reset() {
   statusLine.textContent = ''
 }
 
+const example = document.querySelector<HTMLSelectElement>('#example')!
+example.onchange = () => {
+  form.querySelector('input')!.value = example.value
+}
+
 form.onsubmit = (event) => {
   event.preventDefault()
   reset()

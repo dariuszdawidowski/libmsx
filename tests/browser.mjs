@@ -131,6 +131,21 @@ try {
     assert.notEqual(await page.locator('audio').getAttribute('src'), wet)
     await page.click('#render')
     assert.equal(await page.locator('audio').getAttribute('src'), wet)
+    await page.selectOption('#example', '/examples/dub.msx')
+    await page.click('form button')
+    await page.waitForFunction(() => document.querySelector('#title').textContent.includes('Dub mix'))
+    await page.click('#play')
+    await page.waitForFunction(
+      () =>
+        document.querySelector('#state').textContent === 'playing' &&
+        document.querySelector('#clock').textContent !== '0:00.00',
+    )
+    assert.ok(await page.isDisabled('[aria-label="piano pan"]'))
+    await page.waitForFunction(() => Number(document.querySelector('[aria-label="pad gain"]').value) < -3)
+    await page.click('[aria-label="echo solo"]')
+    await page.click('#stop')
+    assert.equal(await page.textContent('#status'), '')
+    console.log('Dub mix worklet and return solo passed')
   }
   console.log('Chrome smoke test passed')
 } finally {

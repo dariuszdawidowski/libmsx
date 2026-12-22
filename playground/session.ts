@@ -1,3 +1,4 @@
+import { Lane } from '../src/automation.js'
 import { MusicEngine, type Song, type MixerSettings } from '../src/index.js'
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -9,6 +10,7 @@ let engine: MusicEngine | undefined,
   song: Song | undefined,
   animation = 0
 let dragging = false
+const automation: ((frame: number) => void)[] = []
 
 function report(error: unknown) {
   el('status').textContent = String(error)
@@ -29,6 +31,25 @@ function channel(id: string, settings: MixerSettings, master = false) {
     range.max = String(max)
     range.step = String(step)
     range.value = String(settings[key] ?? 0)
+    const points = settings.automation?.[key]
+    if (points) {
+      // Draw the same frame-based curves against the audible clock, never a UI timer.
+      const map = song!.midi?.map
+      let lane: Lane | undefined
+      range.disabled = true
+      range.title = 'Controlled by project automation'
+      automation.push((frame) => {
+        if (!lane) {
+          const sampleRate = song!.transport.position.sampleRate
+          lane = new Lane(points, (time) =>
+            time.seconds === undefined ? map!.time(time, { sampleRate }).frames : Math.round(time.seconds * sampleRate),
+          )
+        }
+        const value = lane.read(frame, settings[key] ?? 0)
+        range.value = String(value)
+        if (key === 'gain') db.textContent = value.toFixed(1) + ' dB'
+      })
+    }
     range.oninput = () => {
       settings[key] = Number(range.value)
       if (key === 'gain') db.textContent = range.value + ' dB'
@@ -119,6 +140,7 @@ function display() {
   if (!song) return
   const t = song.transport,
     pos = t.audible
+  for (const draw of automation) draw(pos.frames)
   const centis = Math.floor(pos.seconds * 100)
   el('clock').textContent = Math.floor(centis / 6000) + ':' + ((centis % 6000) / 100).toFixed(2).padStart(5, '0')
   el('beat').textContent = pos.bar ? pos.bar + ' / ' + pos.beat : '—'
@@ -182,6 +204,7 @@ document.querySelector('audio')!.onplay = (event) => {
 /** Release the previous graph and any decoded samples when opening another project. */
 export function resetSession() {
   cancelAnimationFrame(animation)
+  automation.length = 0
   void engine?.dispose()
   engine = undefined
   song = undefined

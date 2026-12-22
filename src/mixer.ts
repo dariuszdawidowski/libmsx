@@ -1,3 +1,6 @@
+import { Lane } from './automation.js'
+import { routing } from './routing.js'
+import type { TimePosition } from './time.js'
 import { createEffect, type AudioEffect } from './effects.js'
 import type { MixerSettings, ProjectData } from './project.js'
 
@@ -9,6 +12,11 @@ export class Strip {
   readonly right: Float32Array
   /** Linear peaks and RMS for the last flushed block. The same object is updated each time. */
   readonly meter = { peakLeft: 0, peakRight: 0, rmsLeft: 0, rmsRight: 0 }
+  readonly sends: { target: Strip; gain: number; enabled: boolean }[] = []
+  mainEnabled = true
+  gainLane?: Lane
+  panLane?: Lane
+  private amplitude = 1
   gainLeft = 1
   gainRight = 1
 
@@ -27,7 +35,9 @@ export class Strip {
   /** Apply fader changes without rebuilding inserts or resetting their history. */
   update(settings: MixerSettings) {
     Object.assign(this.settings, settings)
+    this.settings.mute = settings.mute ?? false
     const gain = settings.mute ? 0 : 10 ** ((settings.gain ?? 0) / 20)
+    this.amplitude = gain
     const pan = settings.pan ?? 0
     this.gainLeft = gain * (1 - Math.max(0, pan))
     this.gainRight = gain * (1 + Math.min(0, pan))
@@ -40,21 +50,43 @@ export class Strip {
   }
 
   /** Runs inserts, applies gain and balance, then adds the result to the destination and updates meters. */
-  flush(n: number, left: Float32Array, right: Float32Array) {
+  flush(n: number, left: Float32Array, right: Float32Array, frame: number) {
     for (const effect of this.effects) effect.process(this.left, this.right, n)
     let pl = 0,
       pr = 0,
       sl = 0,
       sr = 0
     for (let i = 0; i < n; i++) {
-      const l = this.left[i] * this.gainLeft,
-        r = this.right[i] * this.gainRight
-      left[i] += l
-      right[i] += r
+      let gl = this.gainLeft,
+        gr = this.gainRight
+      if ((this.gainLane || this.panLane) && !this.settings.mute) {
+        const gain = this.gainLane
+          ? 10 ** (this.gainLane.read(frame + i, this.settings.gain ?? 0) / 20)
+          : this.amplitude
+        const pan = this.panLane?.read(frame + i, this.settings.pan ?? 0) ?? this.settings.pan ?? 0
+        gl = gain * (1 - Math.max(0, pan))
+        gr = gain * (1 + Math.min(0, pan))
+      }
+      const l = this.left[i] * gl,
+        r = this.right[i] * gr
+      // Retain post-fader PCM until all dependent inserts have read this quantum.
+      this.left[i] = l
+      this.right[i] = r
+      if (this.mainEnabled) {
+        left[i] += l
+        right[i] += r
+      }
       pl = Math.max(pl, Math.abs(l))
       pr = Math.max(pr, Math.abs(r))
       sl += l * l
       sr += r * r
+    }
+    for (const { target, gain, enabled } of this.sends) {
+      if (!enabled) continue
+      for (let i = 0; i < n; i++) {
+        target.left[i] += this.left[i] * gain
+        target.right[i] += this.right[i] * gain
+      }
     }
     this.meter.peakLeft = pl
     this.meter.peakRight = pr
@@ -76,6 +108,7 @@ export class Mixer {
     size: number,
     sampleRate: number,
     enabled: boolean,
+    at: (time: TimePosition) => number,
     selection?: string[],
     sharedEffects = true,
   ) {
@@ -101,8 +134,20 @@ export class Mixer {
       const output = this.strips.get(t.bus ?? 'master')!
       this.strips.set(id, new Strip({ ...t }, size, output))
     }
+    const complex = [...this.strips.values()].some(
+      (s) => s.settings.send?.length || s.settings.effect?.some((e) => e.type === 'compressor' && e.sidechain),
+    )
+    this.order = complex ? routing(data).map((id) => this.strips.get(id)!) : [...this.strips.values()].reverse()
+    for (const strip of this.order) {
+      const { send, automation } = strip.settings
+      // Bypassing a wet return must not add another dry copy of the source.
+      if (enabled && sharedEffects)
+        for (const route of send ?? [])
+          strip.sends.push({ enabled: true, target: this.strips.get(route.bus)!, gain: 10 ** ((route.gain ?? 0) / 20) })
+      if (automation?.gain) strip.gainLane = new Lane(automation.gain, at)
+      if (automation?.pan) strip.panLane = new Lane(automation.pan, at)
+    }
     this.refresh(data, selection)
-    this.order = [...this.strips.values()].reverse()
     if (enabled)
       for (const [id, strip] of this.strips) {
         if (!sharedEffects && !Object.hasOwn(data.track, id)) continue
@@ -113,6 +158,10 @@ export class Mixer {
               createEffect({
                 effect: { ...settings },
                 sampleRate,
+                detector:
+                  settings.type === 'compressor' && settings.sidechain
+                    ? this.strips.get(settings.sidechain)
+                    : undefined,
               }),
             )
           } catch (error) {
@@ -133,17 +182,37 @@ export class Mixer {
     const buses = data.bus ?? {}
     this.strips.get('master')!.update(data.master ?? {})
     for (const [id, b] of Object.entries(buses)) this.strips.get(id)!.update(b)
-    const solo = [...Object.values(data.track), ...Object.values(buses)].some((t) => t.solo)
-    for (const [id, t] of Object.entries(data.track)) {
-      const output = this.strips.get(t.bus ?? 'master')!
-      let allowed = !solo || !!t.solo
-      let muted = !!t.mute
-      for (let node: Strip | undefined = output; node; node = node.output) {
-        allowed ||= !!node.settings.solo
-        muted ||= !!node.settings.mute
+    for (const [id, t] of Object.entries(data.track)) this.strips.get(id)!.update(t)
+    const solo = this.order.some((strip) => strip.settings.solo)
+    const feedsSolo = new Set<Strip>()
+    const fromSolo = new Set<Strip>()
+    // Restrict routes before a soloed strip and leave the downstream return path intact.
+    if (solo) {
+      for (let i = this.order.length - 1; i >= 0; i--) {
+        const s = this.order[i]
+        if (
+          s.settings.solo ||
+          (s.output && feedsSolo.has(s.output)) ||
+          s.sends.some((send) => feedsSolo.has(send.target))
+        )
+          feedsSolo.add(s)
       }
-      if (selection && !selection.includes(id)) allowed = false
-      this.strips.get(id)!.update({ ...t, mute: muted || !allowed })
+    }
+    for (const s of this.order) {
+      const pass = !solo || !!s.settings.solo || fromSolo.has(s)
+      s.mainEnabled = pass || !!(s.output && feedsSolo.has(s.output))
+      if (solo && pass && s.output) fromSolo.add(s.output)
+      for (const send of s.sends) {
+        send.enabled = pass || feedsSolo.has(send.target)
+        if (solo && pass) fromSolo.add(send.target)
+      }
+      if (!pass && !feedsSolo.has(s)) s.update({ ...s.settings, mute: true })
+    }
+    for (const [id, t] of Object.entries(data.track)) {
+      const s = this.strips.get(id)!
+      let muted = s.settings.mute || (selection && !selection.includes(id))
+      for (let bus = t.bus; bus; bus = buses[bus].bus) if (buses[bus].mute) muted = true
+      if (muted) s.update({ ...t, mute: true })
     }
   }
 
@@ -158,9 +227,9 @@ export class Mixer {
   }
 
   /** Processes strips upstream first and replaces the requested prefix of the stereo output. */
-  finish(left: Float32Array, right: Float32Array, n: number) {
+  finish(left: Float32Array, right: Float32Array, n: number, frame: number) {
     left.fill(0, 0, n)
     right.fill(0, 0, n)
-    for (const strip of this.order) strip.flush(n, strip.output?.left ?? left, strip.output?.right ?? right)
+    for (const strip of this.order) strip.flush(n, strip.output?.left ?? left, strip.output?.right ?? right, frame)
   }
 }

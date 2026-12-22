@@ -122,7 +122,15 @@ export class AudioProcessor {
     this.blockSize = blockSize
     this.map = midi?.map
     for (const id of options.tracks ?? []) if (!Object.hasOwn(data.track, id)) throw Error('Unknown track ' + id)
-    this.mixer = new Mixer(data, blockSize, sampleRate, options.effects ?? true, options.tracks, options.sharedEffects)
+    this.mixer = new Mixer(
+      data,
+      blockSize,
+      sampleRate,
+      options.effects ?? true,
+      (time) => this.at(time),
+      options.tracks,
+      options.sharedEffects,
+    )
     this.sampler = new Sampler(polyphony)
     let duration = 0
     for (const t of midi?.tracks ?? [])
@@ -230,7 +238,7 @@ export class AudioProcessor {
     const frames = Math.min(this.blockSize, left.length)
     this.mixer.clear(frames)
     this.sampler.process(0, frames, true)
-    this.mixer.finish(left, right, frames)
+    this.mixer.finish(left, right, frames, this.frame)
   }
 
   /** First playable grid line at or after the render head, mapped through the complete tempo map. */
@@ -295,7 +303,7 @@ export class AudioProcessor {
         strip.right[i] += gain * (b[j] + (b[k] - b[j]) * (pos - j))
       }
     }
-    this.mixer.finish(left, right, frames)
+    this.mixer.finish(left, right, frames, this.frame)
     this.frame = end
   }
 }

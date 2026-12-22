@@ -252,3 +252,26 @@ it('wraps pending hits, cancels them on seek and follows tempo changes', async (
   expect(backend.pull(3)).toEqual([0, 0, 0])
   await engine.dispose()
 })
+
+it('restores tick automation on wrap and seek and follows live solo changes', async () => {
+  const { song, backend, engine } = await setup()
+  song.bus('group').automation = {
+    gain: [
+      { ticks: 0, value: 0, curve: 'step' },
+      { ticks: 3, value: -6 },
+    ],
+  }
+  song.loop({ start: at(1), end: at(5) })
+  await song.play()
+  const first = backend.pull(4)
+  expect(first[0]).toBe(1)
+  expect(first[2]).toBeCloseTo(0.5 * 10 ** (-6 / 20))
+  expect(backend.pull(4)).toEqual(first)
+  song.seek(at(3))
+  expect(backend.pull(2)).toEqual(first.slice(2))
+  song.bus('group').solo = true
+  expect(backend.pull(4)).toEqual(first)
+  song.bus('group').solo = false
+  expect(backend.pull(4)).toEqual(first)
+  await engine.dispose()
+})

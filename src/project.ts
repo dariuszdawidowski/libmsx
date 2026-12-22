@@ -1,3 +1,4 @@
+import { routing } from './routing.js'
 import { validateEffect, type EffectSettings } from './effects.js'
 import { checkPanLaw, type PanLaw } from './pan.js'
 export type { PanLaw } from './pan.js'
@@ -8,10 +9,19 @@ import type { TimePosition } from './time.js'
 /** Project-specific media type identifier for UTF-8 TOML documents. */
 export const projectMimeType = 'application/msx+toml'
 
+/** An absolute fader value at a MIDI tick or time in seconds. The curve leads to the next point. */
+export type AutomationPoint = { value: number; curve?: 'linear' | 'step' } & (
+  { ticks: number; seconds?: never } | { seconds: number; ticks?: never }
+)
+
 /** Serializable strip controls. Default gain and balance are neutral and no inserts are enabled by default. */
 export interface MixerSettings {
   /** Inserts in signal order, before strip gain and balance. */
   effect?: EffectSettings[]
+  /** Parallel post-fader sends to buses. Gain is in dB and defaults to unity. */
+  send?: { bus: string; gain?: number }[]
+  /** Absolute gain in dB and stereo balance, sampled at the output rate. */
+  automation?: { gain?: AutomationPoint[]; pan?: AutomationPoint[] }
   name?: string
   /** Gain in dB, from −120 to +24. Defaults to zero. */
   gain?: number
@@ -58,7 +68,7 @@ export interface ProjectData {
     seed?: number
     midi?: string
   }
-  master?: Omit<MixerSettings, 'bus' | 'solo'> & { panLaw?: PanLaw }
+  master?: Omit<MixerSettings, 'bus' | 'solo' | 'send'> & { panLaw?: PanLaw }
   track: Record<string, Track>
   bus?: Record<string, MixerSettings>
 }
@@ -111,9 +121,44 @@ function validate(data: unknown, file: string) {
     else str(v, 'project.' + k)
   const tracks = table(root.track, 'track'),
     buses = table(root.bus ?? {}, 'bus')
-  const fields = ['name', 'gain', 'pan', 'mute', 'solo', 'bus', 'effect']
+  const fields = ['name', 'gain', 'pan', 'mute', 'solo', 'bus', 'effect', 'send', 'automation']
 
   function mixer(t: Table, key: string) {
+    if ('send' in t) {
+      if (!Array.isArray(t.send)) fail(key + '.send', 'expected an array')
+      const used = new Set<string>()
+      for (const [i, value] of t.send.entries()) {
+        const path = key + '.send[' + i + ']'
+        const send = table(value, path, ['bus', 'gain'])
+        if (typeof send.bus !== 'string' || !Object.hasOwn(buses, send.bus)) fail(path + '.bus', 'unknown bus')
+        if (used.has(send.bus) || send.bus === t.bus) fail(path + '.bus', 'duplicate destination')
+        used.add(send.bus)
+        if ('gain' in send) num(send.gain, path + '.gain', -120, 24, false)
+      }
+    }
+    if ('automation' in t) {
+      const lanes = table(t.automation, key + '.automation', ['gain', 'pan'])
+      for (const [parameter, points] of Object.entries(lanes)) {
+        const path = key + '.automation.' + parameter
+        if (!Array.isArray(points) || !points.length) fail(path, 'expected a nonempty array')
+        let unit: string | undefined
+        let last = -1
+        for (const [i, entry] of points.entries()) {
+          const field = path + '[' + i + ']'
+          const point = table(entry, field, ['ticks', 'seconds', 'value', 'curve'])
+          unit ??= 'ticks' in point ? 'ticks' : 'seconds'
+          if ('ticks' in point === 'seconds' in point || !(unit in point)) fail(field, 'use one consistent time unit')
+          if (unit === 'ticks' && !project.midi) fail(field, 'ticks require project.midi')
+          num(point[unit], field + '.' + unit, 0, Number.MAX_SAFE_INTEGER, unit === 'ticks')
+          const time = point[unit] as number
+          if (time <= last) fail(field, 'times must increase')
+          last = time
+          num(point.value, field + '.value', parameter === 'gain' ? -120 : -1, parameter === 'gain' ? 24 : 1, false)
+          if ('curve' in point && point.curve !== 'linear' && point.curve !== 'step')
+            fail(field + '.curve', 'expected linear or step')
+        }
+      }
+    }
     if ('effect' in t) {
       if (!Array.isArray(t.effect)) fail(key + '.effect', 'expected an array of tables')
       t.effect.forEach((effect, index) => validateEffect(effect, file + ': ' + key + '.effect[' + index + ']'))
@@ -126,7 +171,7 @@ function validate(data: unknown, file: string) {
       fail(key + '.bus', 'unknown bus ' + t.bus)
   }
   if ('master' in root) {
-    const master = table(root.master, 'master', [...fields.slice(0, 4), 'panLaw', 'effect'])
+    const master = table(root.master, 'master', [...fields.slice(0, 4), 'panLaw', 'effect', 'automation'])
     mixer(master, 'master')
     if ('panLaw' in master) checkPanLaw(master.panLaw, file + ': master.panLaw')
   }
@@ -135,17 +180,6 @@ function validate(data: unknown, file: string) {
       fail(id, 'invalid or duplicate ID')
   }
   for (const [id, b] of Object.entries(buses)) mixer(table(b, 'bus.' + id, fields), 'bus.' + id)
-  const done = new Set<string>()
-  for (const id of Object.keys(buses)) {
-    const path = new Set<string>()
-    let next: string | undefined = id
-    while (next && !done.has(next)) {
-      if (path.has(next)) fail('bus.' + next + '.bus', 'routing cycle')
-      path.add(next)
-      next = (buses[next] as MixerSettings).bus
-    }
-    for (const name of path) done.add(name)
-  }
   for (const [id, value] of Object.entries(tracks)) {
     const key = 'track.' + id,
       t = table(value, key)
@@ -182,6 +216,7 @@ function validate(data: unknown, file: string) {
       if ('channel' in t) num(t.channel, key + '.channel', 0, 15)
     }
   }
+  routing(data as ProjectData, file)
 }
 
 /** Validated TOML project data, independent of the loaded MIDI and audio assets. */

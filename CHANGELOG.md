@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0
+
+- Added gain, panner, low-pass and high-pass filters, limiter, bitcrusher,
+  delay, reverb, tape wobble and seeded vinyl noise.
+- Added post-fader sends, wet return solo, external compressor detectors
+  and cycle validation across the complete routing graph.
+- Added frame-accurate gain and pan automation with step and linear segments.
+- Added an alternate Dub mix for the optional Off Center session and automated
+  fader displays in the playground. Project format remains v1.
+
 ## 0.4.0
 
 - Adopted `.msx` and `mimetype = "application/msx+toml"` for project format v1. Older TOML projects remain readable.

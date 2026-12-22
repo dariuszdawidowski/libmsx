@@ -3,6 +3,16 @@ import { createEffect, ProjectDocument, type EffectSettings } from '../../src/in
 
 const sampleRate = 48000
 const chain: EffectSettings[] = [
+  { type: 'gain', gain: -6 },
+  { type: 'panner', pan: 0.35 },
+  { type: 'limiter', ceiling: -9 },
+  { type: 'lowPass', frequency: 300 },
+  { type: 'highPass', frequency: 3500 },
+  { type: 'delay', time: 2 },
+  { type: 'reverb', decay: 1.5 },
+  { type: 'bitcrusher', bits: 8, hold: 3 },
+  { type: 'tapeWobble', depth: 1 },
+  { type: 'vinylNoise', seed: 42 },
   { type: 'equalizer', frequency: 2000, q: 0.7, gain: 6 },
   { type: 'compressor', threshold: -20, ratio: 4, attack: 1, release: 30 },
   { type: 'saturation', drive: 0.4 },
@@ -110,4 +120,57 @@ it('preserves ordered insert chains and rejects malformed parameters', () => {
       }),
     ).toThrow(/master.effect\[0\]/)
   }
+})
+
+it('places feedback echoes exactly and discards old delay history on reset', () => {
+  const fx = createEffect({ sampleRate: 1000, effect: { type: 'delay', time: 2, mix: 1, feedback: 0.5 } })
+  const l = Float32Array.of(1, 0, 0, 0, 0, 0)
+  const r = new Float32Array(6)
+  fx.process(l, r, 6)
+  expect([...l]).toEqual([0, 0, 1, 0, 0.5, 0])
+  expect(r.every((x) => x === 0)).toBe(true)
+  fx.reset()
+  fx.process(l.fill(0), r, 6)
+  expect(l.every((x) => x === 0)).toBe(true)
+})
+
+it('produces decaying stereo reflections and repeats the response after reset', () => {
+  const fx = createEffect({ sampleRate: 8000, effect: { type: 'reverb', mix: 1, decay: 0.3 } })
+  function impulse() {
+    const l = new Float32Array(8000)
+    l[0] = 1
+    const r = l.slice()
+    fx.process(l, r, l.length)
+    return [l, r]
+  }
+  const [l, r] = impulse()
+  expect(l[0]).toBe(0)
+  expect(l.some((x) => x !== 0)).toBe(true)
+  expect(l).not.toEqual(r)
+  expect(l.slice(-1000).every((x) => Math.abs(x) < 0.00001)).toBe(true)
+  fx.reset()
+  expect(impulse()).toEqual([l, r])
+})
+
+it('filters DC and limits linked stereo peaks with no lookahead', () => {
+  for (const type of ['lowPass', 'highPass'] as const) {
+    const fx = createEffect({ sampleRate, effect: { type } })
+    const l = new Float32Array(1000).fill(1)
+    fx.process(l, l.slice(), l.length)
+    expect(l.at(-1)).toBeCloseTo(type === 'highPass' ? 0 : 1, 5)
+  }
+  const l = Float32Array.of(2, 0.5),
+    r = Float32Array.of(-1, 0.25)
+  createEffect({ sampleRate, effect: { type: 'limiter', ceiling: 0, release: 0 } }).process(l, r, 2)
+  expect([...l, ...r]).toEqual([1, 0.5, -0.5, 0.25])
+})
+
+it('rejects invalid DSP limits and missing detector buffers', () => {
+  for (const effect of [
+    { type: 'delay', feedback: 1 },
+    { type: 'bitcrusher', bits: 3.5 },
+    { type: 'lowPass', frequency: 24000 },
+    { type: 'compressor', sidechain: 'key' },
+  ] as const)
+    expect(() => createEffect({ sampleRate, effect })).toThrow()
 })

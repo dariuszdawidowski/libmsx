@@ -1,7 +1,7 @@
 # libmsx
 
 A TypeScript music library for Node.js 22.12+ and modern browsers using ESM.
-Version 0.4.0 edits and sequences MIDI, plays SFZ voices into stereo PCM, mixes audio
+Version 0.5.0 edits and sequences MIDI, plays SFZ voices into stereo PCM, mixes audio
 tracks and buses, applies [insert effects](docs/formats.md#insert-effects) and supports live playback and offline WAV export. Offline work requires no audio device.
 
 Project files use the [`.msx` extension](docs/formats.md#toml-project-format-v1) and contain UTF-8 TOML.
@@ -10,6 +10,11 @@ Project files use the [`.msx` extension](docs/formats.md#toml-project-format-v1)
 
 From a checkout, run `npm ci` and `npm run build`. Use `npm run dev` for the
 Vite project inspector. Enter a project URL, choose **Inspect**, then **Play** for live playback. Try the mixer, loop controls and Off Center pads.
+With the optional Off Center assets installed, choose **Dub mix → Inspect → Play**
+to hear kick-triggered bass compression, filtered snare echoes and an automated
+piano pan. Solo the echo or room bus to hear just that return. The project is
+[examples/dub.msx](examples/dub.msx) and leaves the original mix untouched.
+
 Pad grid defaults to Off. Select 1/8, 1/16 or 1/32 to hear hits on upcoming subdivisions.
 Choose **Render WAV**
 to listen to or download the finished mix. Choose **Render without effects**

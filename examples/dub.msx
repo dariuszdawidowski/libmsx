@@ -1,0 +1,109 @@
+mimetype = "application/msx+toml"
+version = 1
+
+# Alternate mix using the optional local Off Center session.
+[project]
+title = "Off Center · Dub mix"
+midi = "Off-Center/Off-Center-SFZ.mid"
+
+[master]
+panLaw = 0
+
+[[master.effect]]
+type = "saturation"
+drive = 0.12
+
+[[master.effect]]
+type = "limiter"
+ceiling = -1
+release = 100
+
+[track.kick]
+midi = 1
+instrument = "Off-Center/Instruments/01-Kick.sfz"
+bus = "drums"
+
+[track.snare]
+midi = 2
+instrument = "Off-Center/Instruments/02-Snare.sfz"
+bus = "drums"
+send = [{ bus = "echo", gain = -13 }]
+
+[track.hihat]
+midi = 3
+instrument = "Off-Center/Instruments/03-HiHat.sfz"
+bus = "drums"
+
+[track.bass]
+midi = 4
+instrument = "Off-Center/Instruments/04-Bass.sfz"
+
+[[track.bass.effect]]
+type = "compressor"
+sidechain = "kick"
+threshold = -24
+ratio = 5
+attack = 1
+release = 165
+
+[track.piano]
+midi = 5
+instrument = "Off-Center/Instruments/05-Electric-Piano.sfz"
+send = [{ bus = "room", gain = -10 }]
+
+[[track.piano.effect]]
+type = "tapeWobble"
+frequency = 0.65
+depth = 1.2
+
+[track.piano.automation]
+pan = [
+  { ticks = 0, value = -0.5 },
+  { ticks = 130560, value = 0.5 },
+  { ticks = 261120, value = 0 },
+]
+
+[track.vibes]
+midi = 6
+instrument = "Off-Center/Instruments/06-Vibes.sfz"
+send = [{ bus = "echo", gain = -9 }]
+
+[track.reed]
+midi = 7
+instrument = "Off-Center/Instruments/07-Reed.sfz"
+send = [{ bus = "room", gain = -8 }]
+
+[track.pad]
+midi = 8
+instrument = "Off-Center/Instruments/08-Pad.sfz"
+
+[track.pad.automation]
+gain = [{ seconds = 0, value = -24 }, { seconds = 6, value = -3 }]
+
+[track.noise]
+audio = "Off-Center/09-Noise.wav"
+gain = -6
+
+[[bus.drums.effect]]
+type = "bitcrusher"
+bits = 12
+hold = 2
+
+[[bus.echo.effect]]
+type = "highPass"
+frequency = 180
+
+[[bus.echo.effect]]
+type = "lowPass"
+frequency = 3800
+
+[[bus.echo.effect]]
+type = "delay"
+time = 517.241
+feedback = 0.4
+mix = 1
+
+[[bus.room.effect]]
+type = "reverb"
+decay = 1.4
+mix = 1

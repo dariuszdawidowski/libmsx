@@ -157,13 +157,16 @@ function display() {
   if (t.endless && pos.bar && lastBar !== pos.bar) {
     lastBar = pos.bar
     const current = song
-    el('phrases').textContent = Object.keys(current.document.data.generator ?? {})
+    const chords = new Set<string>()
+    const layers = Object.keys(current.document.data.generator ?? {})
       .map((track) => {
         const phrase = current.phrase({ track, bar: lastBar })
+        if (phrase.chord && phrase.events.length) chords.add(phrase.chord)
         if (!phrase.events.length) return track + ' (rest)'
         return phrase.id + (phrase.mode === 'vary' ? ' ~' : '')
       })
       .join(' · ')
+    el('phrases').textContent = (chords.size ? 'Chord ' + [...chords].join(' / ') + ' · ' : '') + layers
   }
   for (const draw of automation) draw(pos.frames)
   const centis = Math.floor(pos.seconds * 100)

@@ -14,7 +14,7 @@ export interface Variation {
   velocity?: number
   /** Maximum early or late movement of a matched note pair. */
   timing?: number
-  /** Chance of borrowing a different pitch from this channel in the same source bar. */
+  /** Chance of choosing a nearby harmony tone or borrowing a pitch from the same channel and bar. */
   melody?: number
   /** Chance of shifting an isolated note by one octave within low..high. */
   octave?: number
@@ -90,6 +90,7 @@ class Take {
     late: number
     next: number
     isolated: boolean
+    mask: number
     pitches: number[]
     enabled: boolean
     answer: boolean
@@ -147,10 +148,19 @@ class Take {
         end = copy(off)
       echo.trigger = end.trigger = starts.length + id
       const key = Math.floor(start / (4 * ppq)) * 16 + on.event.channel
-      const pitches = pool
-        .get(key)!
-        .filter((n) => n !== on.event.noteNumber && n >= (v.low ?? 0) && n <= (v.high ?? 127))
+      const masks = source.harmony?.masks
+      const mask = masks ? masks[Math.floor(start / (4 * ppq)) % masks.length] : 4095
+      const pitches = masks
+        ? []
+        : pool.get(key)!.filter((n) => n !== on.event.noteNumber && n >= (v.low ?? 0) && n <= (v.high ?? 127))
+      // Resolve candidates once, outside the audio callback. Keep leaps within a fourth.
+      if (masks) {
+        const n = on.event.noteNumber
+        for (let p = Math.max(n - 5, v.low ?? 0); p <= Math.min(n + 5, v.high ?? 127); p++)
+          if (p !== n && mask & (1 << (p % 12))) pitches.push(p)
+      }
       this.notes[id] = {
+        mask,
         on,
         off,
         echo,
@@ -198,7 +208,7 @@ class Take {
         if (note.isolated && !protectedNote) {
           if (note.pitches.length && draw(salt, 3) < (v.melody ?? 0))
             pitch = note.pitches[Math.floor(draw(salt, 4) * note.pitches.length)]
-          if (draw(salt, 5) < (v.octave ?? 0)) {
+          if (note.mask & (1 << (pitch % 12)) && draw(salt, 5) < (v.octave ?? 0)) {
             const delta = draw(salt, 6) < 0.5 ? 12 : -12
             const low = v.low ?? 0,
               high = v.high ?? 127

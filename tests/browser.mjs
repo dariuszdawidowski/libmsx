@@ -152,6 +152,7 @@ try {
     await page.waitForFunction(() => document.querySelector('#title').textContent.includes('Endless radio'))
     await page.click('#play')
     await page.waitForFunction(() => document.querySelector('#phrases').textContent.includes('kick'))
+    assert.match(await page.textContent('#phrases'), /^Chord [A-G]/)
     await page.evaluate(() => {
       const seek = document.querySelector('#seek')
       seek.value = seek.max

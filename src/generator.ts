@@ -1,3 +1,5 @@
+import { compileHarmony, type Harmony, type HarmonyPlan } from './harmony.js'
+export { compileHarmony, pitches, type Harmony, type HarmonyPlan } from './harmony.js'
 import { Performance, validateVariation, type Variation, type PhraseMode } from './variation.js'
 export type { Variation, PhraseMode }
 import { integer } from './time.js'
@@ -5,6 +7,8 @@ import type { Event, MidiFile } from './midi.js'
 
 /** One 4/4 excerpt. Omit midi to read the project SMF. Source tracks are zero-based, bars one-based. */
 export interface Pattern {
+  /** Optional project harmony ID. */
+  harmony?: string
   midi?: string
   track: number
   startBar?: number
@@ -30,6 +34,7 @@ export interface Sequence {
 
 /** Prepared relative events and FIFO note IDs. No audio resources are needed for sequencing. */
 export interface Clip {
+  harmony?: HarmonyPlan
   bars: number
   events: { event: Event; trigger: number }[]
 }
@@ -47,10 +52,12 @@ export function checkMeter(midi: MidiFile) {
 export function extractPattern({
   midi,
   pattern,
+  harmony,
   ppq = midi.ppq,
 }: {
   midi: MidiFile
   pattern: Pattern
+  harmony?: Harmony
   ppq?: number
 }): Clip {
   integer(ppq, 'ppq', 1, 32767)
@@ -59,7 +66,13 @@ export function extractPattern({
   if (!track) throw Error('Missing MIDI track ' + pattern.track)
   const bars = integer(pattern.bars, 'bars', 1, 1024)
   const start = (integer(pattern.startBar ?? 1, 'startBar', 1, 1000000) - 1) * 4 * midi.ppq
-  return phrase(track.events, start, bars, midi.ppq, ppq)
+  const clip = phrase(track.events, start, bars, midi.ppq, ppq)
+  if (pattern.harmony && !harmony) throw Error('Missing harmony ' + pattern.harmony)
+  if (harmony) {
+    clip.harmony = compileHarmony(harmony)
+    if (bars % clip.harmony.masks.length) throw Error('Harmony must divide pattern length')
+  }
+  return clip
 }
 
 /** Clip channel events to a phrase, also used to finish a partial final phrase during MIDI export. */
@@ -244,7 +257,9 @@ export class Generator {
       ppq,
     )
     const events = performance.select(id, slot).events.map(({ event }) => ({ ...event }))
-    return { id, startBar: slot * this.bars + 1, bars: this.bars, mode: performance.mode(slot), events }
+    const progression = bank[id].harmony?.chords
+    const chord = progression?.[((bar - 1) % this.bars) % progression.length]
+    return { id, startBar: slot * this.bars + 1, bars: this.bars, mode: performance.mode(slot), events, chord }
   }
 
   /** Select the phrase covering the given one-based bar, including periodic fills. */

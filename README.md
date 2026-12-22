@@ -1,7 +1,7 @@
 # libmsx
 
 A TypeScript music library for Node.js 22.12+ and modern browsers using ESM.
-Version 0.7.0 arranges MIDI patterns continuously, edits and sequences MIDI, plays SFZ voices into stereo PCM, mixes audio
+Version 0.8.0 arranges MIDI patterns continuously, edits and sequences MIDI, plays SFZ voices into stereo PCM, mixes audio
 tracks and buses, applies [insert effects](docs/formats.md#insert-effects) and supports live playback and offline WAV export. Offline work requires no audio device.
 
 Project files use the [`.msx` extension](docs/formats.md#toml-project-format-v1) and contain UTF-8 TOML.
@@ -23,6 +23,9 @@ while the hi-hat takes vary independently. Leave Seed blank for a fresh take on 
 past the 16-bar export preview. Stop and Play repeat the same take.
 
 To compare performances, enter **1994** in **Seed**, then **Inspect → Play**.
+The current chord appears next to the phrase names. The first four bars
+follow Abmaj9, Gm9, Gbmaj9 and Fm9. The [harmony guide](docs/formats.md#harmony)
+controls the new pitches available to the bass and lead instruments.
 Listen for hi-hat replies and changes in the vibraphone line. Uncheck
 **Note variations**, then repeat **Inspect → Play**. The section order and
 planned rests stay the same. A tilde marks a layer in variation mode.

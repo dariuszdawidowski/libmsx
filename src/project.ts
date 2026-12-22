@@ -1,3 +1,4 @@
+import { compileHarmony, type Harmony, type HarmonyPlan } from './harmony.js'
 import { validateSequence, type Pattern, type Sequence } from './generator.js'
 import { routing } from './routing.js'
 import { validateEffect, type EffectSettings } from './effects.js'
@@ -71,6 +72,7 @@ export interface ProjectData {
     /** Length of the default offline preview for generated projects. Defaults to 16 bars. */
     bars?: number
   }
+  harmony?: Record<string, Harmony>
   pattern?: Record<string, Pattern>
   generator?: Record<string, Sequence>
   master?: Omit<MixerSettings, 'bus' | 'solo' | 'send'> & { panLaw?: PanLaw }
@@ -115,6 +117,7 @@ function validate(data: unknown, file: string) {
     'track',
     'master',
     'bus',
+    'harmony',
     'pattern',
     'generator',
   ])
@@ -233,6 +236,12 @@ function validate(data: unknown, file: string) {
       if ('channel' in t) num(t.channel, key + '.channel', 0, 15)
     }
   }
+  const plans = new Map<string, HarmonyPlan>()
+  for (const [id, value] of Object.entries(table(root.harmony ?? {}, 'harmony'))) {
+    const key = 'harmony.' + id
+    if (!/^[a-zA-Z][\w-]*$/.test(id)) fail(key, 'invalid harmony ID')
+    plans.set(id, compileHarmony(table(value, key, ['root', 'scale', 'chords']) as Harmony, file + ': ' + key))
+  }
   const bank = table(root.pattern ?? {}, 'pattern')
   const layers = table(root.generator ?? {}, 'generator')
   if ((Object.keys(bank).length || Object.keys(layers).length) && !project.midi)
@@ -241,12 +250,18 @@ function validate(data: unknown, file: string) {
   for (const [id, value] of Object.entries(bank)) {
     const key = 'pattern.' + id
     if (!/^[a-zA-Z][\w-]*$/.test(id)) fail(key, 'invalid pattern ID')
-    const pattern = table(value, key, ['midi', 'track', 'startBar', 'bars'])
+    const pattern = table(value, key, ['midi', 'track', 'startBar', 'bars', 'harmony'])
     if ('midi' in pattern) str(pattern.midi, key + '.midi')
     num(pattern.track, key + '.track', 0, 65534)
     if ('startBar' in pattern) num(pattern.startBar, key + '.startBar', 1, 1000000)
     num(pattern.bars, key + '.bars', 1, 1024)
+    if ('harmony' in pattern) {
+      const plan = plans.get(pattern.harmony as string)
+      if (!plan) fail(key + '.harmony', 'unknown harmony ' + pattern.harmony)
+      if ((pattern.bars as number) % plan.masks.length) fail(key + '.harmony', 'progression must divide pattern length')
+    }
   }
+  const columns = new Map<string, number[]>()
   const groups = new Map<string, string>()
   for (const [id, value] of Object.entries(layers)) {
     const key = 'generator.' + id
@@ -268,6 +283,20 @@ function validate(data: unknown, file: string) {
       if (groups.has(seq.shuffle) && groups.get(seq.shuffle) !== layout)
         fail(key + '.shuffle', 'group needs matching pattern count, bars and changeEvery')
       groups.set(seq.shuffle, layout)
+      // Compare sounding pitch classes, allowing enharmonic spelling and shorter repeating cycles.
+      seq.patterns.forEach((name, index) => {
+        const id = (bank[name] as Pattern).harmony
+        if (!id) return
+        const plan = plans.get(id)!
+        const column = seq.shuffle + '/' + index
+        const other = columns.get(column)
+        if (other)
+          for (let bar = 0; bar < bars; bar++) {
+            if (other[bar % other.length] !== plan.masks[bar % plan.masks.length])
+              fail(key + '.patterns[' + index + ']', 'incompatible shuffle harmony at bar ' + (bar + 1))
+          }
+        columns.set(column, plan.masks)
+      })
     }
   }
   routing(data as ProjectData, file)

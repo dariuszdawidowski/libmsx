@@ -67,6 +67,22 @@ mix = 1
 
 # Every column is one arrangement. Shared shuffle keeps the harmony and drum breaks together.
 # Pocket, bridge, half-time, brass, after-hours, hook. Silence is intentional.
+# One chord per bar. Pocket and Hook share the same turnaround.
+[harmony.pocket]
+chords = ["Fm9", "Bb9", "Ebmaj9", "Dbmaj9"]
+
+[harmony.bridge]
+chords = ["Abmaj9", "Gm9", "Gbmaj9", "Fm9"]
+
+[harmony.half]
+chords = ["Cm9", "Dbmaj9", "Abmaj9", "G7b9"]
+
+[harmony.brass]
+chords = ["Fm9", "Eb9", "Dbmaj9", "C7b9"]
+
+[harmony.night]
+chords = ["Abmaj9", "Abmaj9", "Fm9", "G7b9"]
+
 [pattern.rest]
 track = 1
 bars = 4
@@ -149,34 +165,40 @@ shuffle = "band"
 patterns = ["snarePocket", "snareBridge", "snareHalf", "snareBrass", "snareNight", "snareHook"]
 
 [pattern.bassPocket]
+harmony = "pocket"
 track = 4
 startBar = 5
 bars = 4
 
 [pattern.bassBridge]
+harmony = "bridge"
 track = 4
 startBar = 21
 bars = 4
 
 [pattern.bassHalf]
+harmony = "half"
 midi = "radio-variations.mid"
 track = 4
 startBar = 1
 bars = 4
 
 [pattern.bassBrass]
+harmony = "brass"
 midi = "radio-variations.mid"
 track = 4
 startBar = 5
 bars = 4
 
 [pattern.bassNight]
+harmony = "night"
 midi = "radio-variations.mid"
 track = 4
 startBar = 9
 bars = 4
 
 [pattern.bassHook]
+harmony = "pocket"
 track = 4
 startBar = 13
 bars = 4
@@ -188,17 +210,20 @@ shuffle = "band"
 patterns = ["bassPocket", "bassBridge", "bassHalf", "bassBrass", "bassNight", "bassHook"]
 
 [pattern.pianoPocket]
+harmony = "pocket"
 track = 5
 startBar = 5
 bars = 4
 
 [pattern.pianoHalf]
+harmony = "half"
 midi = "radio-variations.mid"
 track = 5
 startBar = 1
 bars = 4
 
 [pattern.pianoBrass]
+harmony = "brass"
 midi = "radio-variations.mid"
 track = 5
 startBar = 5
@@ -210,22 +235,26 @@ shuffle = "band"
 patterns = ["pianoPocket", "rest", "pianoHalf", "pianoBrass", "rest", "rest"]
 
 [pattern.vibesPocket]
+harmony = "pocket"
 track = 6
 startBar = 5
 bars = 4
 
 [pattern.vibesBridge]
+harmony = "bridge"
 track = 6
 startBar = 21
 bars = 4
 
 [pattern.vibesHalf]
+harmony = "half"
 midi = "radio-variations.mid"
 track = 6
 startBar = 1
 bars = 4
 
 [pattern.vibesNight]
+harmony = "night"
 midi = "radio-variations.mid"
 track = 6
 startBar = 9
@@ -238,12 +267,14 @@ shuffle = "band"
 patterns = ["vibesPocket", "vibesBridge", "vibesHalf", "rest", "vibesNight", "rest"]
 
 [pattern.reedBrass]
+harmony = "brass"
 midi = "radio-variations.mid"
 track = 7
 startBar = 5
 bars = 4
 
 [pattern.reedHook]
+harmony = "pocket"
 track = 7
 startBar = 13
 bars = 4
@@ -254,17 +285,20 @@ shuffle = "band"
 patterns = ["rest", "rest", "rest", "reedBrass", "rest", "reedHook"]
 
 [pattern.padBridge]
+harmony = "bridge"
 track = 8
 startBar = 21
 bars = 4
 
 [pattern.padNight]
+harmony = "night"
 midi = "radio-variations.mid"
 track = 8
 startBar = 9
 bars = 4
 
 [pattern.padHook]
+harmony = "pocket"
 track = 8
 startBar = 13
 bars = 4

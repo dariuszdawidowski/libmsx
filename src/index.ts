@@ -1,5 +1,9 @@
 export {
   Generator,
+  compileHarmony,
+  pitches,
+  type Harmony,
+  type HarmonyPlan,
   extractPattern,
   type Pattern,
   type Sequence,

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0
+
+- Added optional shared harmony definitions to v1 projects. Scale and chord
+  constraints guide new pitches and catch conflicting shuffle arrangements.
+- Added pitches, compileHarmony and per-bar chord inspection through Song.phrase
+  and Generator.perform. Endless radio now displays the current chord.
+
 ## 0.7.0
 
 - Added phrase cycles, protected accents, probabilistic notes, timing and velocity

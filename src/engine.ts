@@ -550,7 +550,12 @@ export class MusicEngine {
             input = await MidiFile.load({ file: key, provider })
             sources.set(key, input)
           }
-          bank[id] = extractPattern({ midi: input, pattern, ppq: midi.ppq })
+          bank[id] = extractPattern({
+            midi: input,
+            pattern,
+            ppq: midi.ppq,
+            harmony: pattern.harmony ? document.data.harmony?.[pattern.harmony] : undefined,
+          })
         } catch (error) {
           issue(file, 'pattern.' + id, error)
         }

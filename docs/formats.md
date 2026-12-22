@@ -365,7 +365,7 @@ vary plays the original. Source MIDI is never edited or quantized.
 | protect | integer 1–127, off by default | At or above this source velocity, keep the note and pitch. Timing, velocity and responses still apply |
 | velocity | integer 0–126, default 0 | Maximum velocity change either way, clamped to 1–127 |
 | timing | integer 0–268435455, default 0 | Maximum shift either way in ticks, constrained by adjacent events and bar boundaries. Duration stays fixed |
-| melody | 0–1, default 0 | Chance to borrow a different pitch from this channel in the same source bar |
+| melody | 0–1, default 0 | Chance to choose a nearby harmony tone, or borrow a pitch from the same channel and bar without a harmony guide |
 | octave | 0–1, default 0 | Chance of a one-octave shift after pitch selection |
 | low, high | integers 0–127, defaults 0 and 127 | Inclusive limits for new pitches, low ≤ high. Original pitches are never clamped |
 | repeat | 0–1, default 0 | Chance of a response at 55% velocity and half duration if the gap permits |
@@ -374,3 +374,45 @@ vary plays the original. Source MIDI is never edited or quantized.
 Pitch changes and responses require an isolated note with no intervening events
 before release. Responses must start in the same bar. The generator does not
 inspect SFZ key maps or infer chords. Choose bounds that suit the instrument.
+
+### Harmony
+
+An optional named guide in project version 1. Reference it from each pitched
+pattern that should use the progression. Percussion can omit the reference.
+
+```toml
+[harmony.verse]
+root = "C"
+scale = "minor"
+chords = ["Cm9", "Fm7", "Abmaj7", "Gm7"]
+
+[pattern.bassVerse]
+track = 4
+bars = 4
+harmony = "verse"
+
+[generator.bass]
+patterns = ["bassVerse"]
+variation = { melody = 0.35, protect = 96, low = 24, high = 49 }
+```
+
+- Supply a root and scale, chords alone, or both. Roots use A through G and
+  an optional single sharp (#) or flat (b). Scale names are major, minor
+  (natural), dorian, mixolydian, harmonicMinor, majorPentatonic and minorPentatonic.
+- Chord symbols use a root followed by no suffix for major, or one of
+  `m`, `dim`, `aug`, `sus2`, `sus4`, `7`, `maj7`, `m7`, `m7b5`, `9`, `maj9`,
+  `m9`, `7b9`. Slash chords and inversions are unsupported.
+- Each symbol covers one 4/4 bar. The list has 1–1024 entries and repeats
+  from the pattern start. Its length must divide the pattern length. When a
+  scale is present every chord tone must belong to it. Omit the scale for
+  borrowed chords or chromatic progressions.
+- Within one shuffle group, guided patterns at the same list position must
+  agree on the set of allowed pitch classes in every bar. Enharmonic spellings
+  are equivalent. Unguided layers are exempt. Independent generators are
+  not checked against each other.
+- The melody control selects a different chord tone within five semitones of
+  the original attack, or a scale tone when no chord is specified. The
+  optional octave step follows and only shifts allowed tones. Both respect
+  low and high. Unavailable changes are skipped. Protected pitches, source
+  passing tones left unchanged and held notes can sound outside the guide.
+  Guides do not rewrite the MIDI, detect chords or synthesize accompaniment.

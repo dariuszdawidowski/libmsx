@@ -444,3 +444,23 @@ a processor. Existing audio sessions keep their prepared settings. New renders,
 phrase inspection and generated MIDI use the current setting. Disabling it
 preserves shuffle, fills and rests. Saving the project preserves the authored
 [variation settings](formats.md#phrase-cycles-and-note-variations).
+
+### Harmony queries
+
+```ts
+import { pitches, extractPattern } from 'libmsx/generator'
+
+const harmony = { chords: ['Cm9', 'Fm7', 'Abmaj7', 'G7b9'] }
+const notes = pitches({ harmony, bar: 2, low: 60, high: 71 }) // [60, 63, 65, 68]
+const clip = extractPattern({ midi, pattern: { track: 1, bars: 4 }, harmony })
+```
+
+Use pitches to populate a keyboard or check a candidate MIDI note. Bar is
+one-based and wraps through the progression. The inclusive MIDI range defaults
+to 0–127. compileHarmony(harmony) returns a transferable plan with one 12-bit
+mask per bar (bit 0 is C) and an optional copy of the chord symbols.
+Project loading resolves [named guides](formats.md#harmony) automatically.
+For standalone extraction supply the resolved definition as harmony.
+Generator.perform and Song.phrase expose the chord at the requested bar as
+`chord`, undefined for scale-only or unguided patterns. The chord describes
+the guide even during a rest or when variations are disabled.

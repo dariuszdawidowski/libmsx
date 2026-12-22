@@ -22,7 +22,7 @@ export type Command =
   | { type: 'pause'; point?: Point }
   | { type: 'resume' | 'stop' | 'unloop' }
   | { type: 'loop'; point: Point; end: number }
-  | { type: 'input'; id: string; event: Event; trigger: number; oneShot: boolean }
+  | { type: 'input'; id: string; grid?: number; event: Event; trigger: number; oneShot: boolean }
   | { type: 'mix'; id: string; settings: Control }
 
 /** Rebuild class instances around structured-cloned sample data without file access. */
@@ -51,6 +51,7 @@ export class LivePlayer {
   readonly processor: AudioProcessor
   state: State = 'stopped'
   wraps = 0
+  private hits: { frame: number; command: Extract<Command, { type: 'input' }> }[] = []
   private start: Point
   private loop?: { point: Point; end: number }
   private left: Float32Array
@@ -66,6 +67,9 @@ export class LivePlayer {
   /** Control messages take effect at the next render quantum. */
   command(c: Command) {
     const p = this.processor
+    // Pending pad hits belong to the old timeline and must not survive a jump.
+    if (c.type === 'play' || c.type === 'seek' || c.type === 'stop' || c.type === 'loop' || c.type === 'unloop')
+      this.hits.length = 0
     switch (c.type) {
       case 'play':
       case 'seek':
@@ -92,7 +96,15 @@ export class LivePlayer {
         this.loop = undefined
         break
       case 'input':
-        p.input(c.id, c.event, c.trigger, c.oneShot)
+        if (c.grid && this.state === 'playing') {
+          const frame = Math.min(p.nextGrid({ ticks: c.grid }), this.loop?.end ?? p.durationFrames)
+          if (!this.loop && frame === p.durationFrames) {
+            p.input(c.id, c.event, c.trigger, c.oneShot)
+            break
+          }
+          this.hits.push({ frame, command: c })
+          this.hits.sort((a, b) => a.frame - b.frame)
+        } else p.input(c.id, c.event, c.trigger, c.oneShot)
         break
       case 'mix': {
         const data = this.plan.data
@@ -107,6 +119,13 @@ export class LivePlayer {
         break
       }
     }
+  }
+
+  private wrap(point: Point) {
+    this.processor.restore(point)
+    this.wraps++
+    // Only hits at the exclusive loop end remain. Play those on the first frame of the new pass.
+    for (const hit of this.hits) hit.frame = point.frame
   }
 
   /** Split at exact loop and song boundaries, including multiple wraps within one quantum. */
@@ -126,10 +145,14 @@ export class LivePlayer {
           this.state = 'ended'
           return
         }
-        p.restore(this.loop.point)
-        this.wraps++
+        this.wrap(this.loop.point)
       }
-      const count = Math.min(left.length - offset, p.blockSize, end - p.position)
+      while (this.hits.length && this.hits[0].frame <= p.position) {
+        const c = this.hits.shift()!.command
+        p.input(c.id, c.event, c.trigger, c.oneShot)
+      }
+      const boundary = this.hits[0]?.frame ?? end
+      const count = Math.min(left.length - offset, p.blockSize, boundary - p.position)
       if (count <= 0) throw Error('Invalid loop interval')
       if (count === left.length) p.process(left, right, count)
       else {
@@ -142,8 +165,7 @@ export class LivePlayer {
       offset += count
       if (p.position === end) {
         if (this.loop) {
-          p.restore(this.loop.point)
-          this.wraps++
+          this.wrap(this.loop.point)
         } else this.state = 'ended'
       }
     }

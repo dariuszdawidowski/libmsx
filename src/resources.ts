@@ -12,6 +12,9 @@ export interface ResourceProvider {
   /** Writes bytes to the destination. Read-only providers reject this operation. */
   write(file: string, data: Uint8Array): Promise<void>
 
+  /** Create missing output directories on hierarchical writable storage. */
+  mkdir?(directory: string): Promise<void>
+
   /** Checks availability without requiring full decoding. */
   exists(file: string): Promise<boolean>
 }

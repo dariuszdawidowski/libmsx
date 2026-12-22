@@ -71,7 +71,14 @@ export class Mixer {
   private order: Strip[]
 
   /** Compiles routing, solo selection and per-strip effect state for a fixed sample rate and block size. */
-  constructor(data: ProjectData, size: number, sampleRate: number, enabled: boolean, selection?: string[]) {
+  constructor(
+    data: ProjectData,
+    size: number,
+    sampleRate: number,
+    enabled: boolean,
+    selection?: string[],
+    sharedEffects = true,
+  ) {
     const master = new Strip(data.master ?? {}, size)
     this.strips.set('master', master)
     const buses = data.bus ?? {}
@@ -98,6 +105,7 @@ export class Mixer {
     this.order = [...this.strips.values()].reverse()
     if (enabled)
       for (const [id, strip] of this.strips) {
+        if (!sharedEffects && !Object.hasOwn(data.track, id)) continue
         for (const [i, settings] of (strip.settings.effect ?? []).entries()) {
           if (settings.bypass) continue
           try {

@@ -71,8 +71,11 @@ function pads(session: Song) {
     const index = session.document.data.track[track].midi!
     const map = session.midi!.map
     const targets = session.midi!.tracks[index].notes.map((n) => map.time({ ticks: n.startTick }).milliseconds)
+
     function hit(event: Event) {
-      session.trigger({ track, note, velocity: 112 })
+      const division = Number(el<HTMLSelectElement>('grid').value)
+      const quantize = division ? { ticks: Math.max(1, Math.round(map.ppq / division)) } : false
+      session.trigger({ track, note, velocity: 112, quantize })
       const time = session.time({ timestamp: event.timeStamp }).milliseconds
       const delta = targets.reduce((best, t) => (Math.abs(time - t) < Math.abs(best) ? time - t : best), Infinity)
       el('hit').textContent =

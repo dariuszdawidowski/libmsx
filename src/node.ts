@@ -1,7 +1,7 @@
 import type { ResourceProvider } from './resources.js'
 
 // Resolve built-ins only when loading this adapter, keeping browser bundles portable.
-const { readFile, writeFile, stat } = process.getBuiltinModule('node:fs/promises')
+const { readFile, writeFile, stat, mkdir } = process.getBuiltinModule('node:fs/promises')
 const { resolve, dirname, relative, sep } = process.getBuiltinModule('node:path')
 
 /** Filesystem adapter for Node.js. Relative entry points use the process working directory. */
@@ -19,6 +19,11 @@ export class NodeProvider implements ResourceProvider {
   /** Loads the entire file into a byte array. */
   async read(file: string) {
     return new Uint8Array(await readFile(file))
+  }
+
+  /** Ensure an output directory exists before exporting a set of stems. */
+  async mkdir(directory: string) {
+    await mkdir(directory, { recursive: true })
   }
 
   /** Creates or overwrites a file in an existing directory. */

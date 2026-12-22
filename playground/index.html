@@ -9,7 +9,7 @@
   </head>
   <body>
     <header>
-      <strong>libmsx <small>/ 0.3.0</small></strong
+      <strong>libmsx <small>/ 0.4.0</small></strong
       ><span>SESSION MONITOR</span>
     </header>
     <form>
@@ -37,6 +37,15 @@
       <h2>Live pads</h2>
       <div id="pads"></div>
       <div class="controls">
+        <label
+          >Pad grid
+          <select id="grid">
+            <option value="0">Off</option>
+            <option value="2">1/8</option>
+            <option value="4">1/16</option>
+            <option value="8">1/32</option>
+          </select>
+        </label>
         <label>Calibration <input type="number" id="offset" value="0" step="1" /> ms</label>
         <output id="hit">Start audio to enable pads.</output>
       </div>

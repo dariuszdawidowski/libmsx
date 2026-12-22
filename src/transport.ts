@@ -206,6 +206,7 @@ export class Transport {
     const plan = await this.source(rate)
     if (this.closed) throw Error('Song disposed')
     this.processor = liveProcessor(plan)
+    this.map = this.processor.map
     const connection = await this.backend.connect(plan, this.report, (error) => {
       this.failure = error
       this.current = 'stopped'
@@ -318,8 +319,10 @@ export class Transport {
   }
 
   /** Send immediate input after prepare. A key release matches the oldest outstanding press. */
-  input(id: string, key: Key, kind: 'noteOn' | 'noteOff' | 'trigger') {
+  input(id: string, key: Key, kind: 'noteOn' | 'noteOff' | 'trigger', quantize?: false | { ticks: number }) {
     if (!this.connection) throw Error('Call prepare() before live input')
+    const grid = quantize ? integer(quantize.ticks, 'grid', 1, 0xfffffff) : undefined
+    if (grid && (!this.map || kind !== 'trigger')) throw Error('Quantization requires a MIDI pad')
     const channel = integer(key.channel ?? 0, 'channel', 0, 15),
       noteNumber = integer(key.note, 'note', 0, 127)
     const velocity = kind === 'noteOff' ? 0 : integer(key.velocity ?? 127, 'velocity', 1, 127)
@@ -336,6 +339,7 @@ export class Transport {
         type: 'input',
         id,
         trigger,
+        grid,
         oneShot: kind === 'trigger',
         event: { type: kind === 'noteOff' ? 'noteOff' : 'noteOn', channel, noteNumber, velocity, tick: 0 },
       },

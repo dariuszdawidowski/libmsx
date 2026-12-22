@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0
+
+- Added range-based note editing, transpose, shift, partial quantization,
+  swing, seeded humanization and reusable timing grooves.
+- Added optional grid scheduling for live percussion and a playground grid selector.
+- Added aligned WAV stem export with named groups and explicit shared insert handling.
+- Refreshed the transport tempo map from the prepared arrangement.
+
 ## 0.3.0
 
 - Added shared AudioWorklet output for browsers and optional Node playback.

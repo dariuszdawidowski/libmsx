@@ -101,7 +101,6 @@ const bytes = WavCodec.encode({ sample: pcm, bitDepth: 24 })
   Stealing and choke cuts are immediate. Very abrupt cuts may click.
 - The full mix and WAV encoding are in memory. Rendering uses synchronous CPU
   work after loading. The playground runs it in a worker to keep the UI responsive.
-  Input quantization and batch stem export are planned for 0.4.
 
 ## PCM blocks
 
@@ -237,5 +236,94 @@ and reported latency. `song.transport.stats()` exposes latency estimates in
 seconds, the last block size in frames and calibration in milliseconds.
 A positive `song.transport.calibrate({ milliseconds: 15 })` moves the scored
 tap 15 ms earlier. It leaves monitoring and source MIDI unchanged. Live input
-is dispatched as soon as the worklet processes the message, without quantization.
+is immediate by default. See [pad quantization](#pad-quantization) for opt-in timing.
 Actual touch-to-sound delay depends on the device, audio route and WebView.
+
+## MIDI editing
+
+```ts
+const hats = song.sequence({ track: 'hihat' })
+const ppq = song.midi!.ppq
+const grid = { ticks: Math.round(ppq / 4) }
+const range = { start: { ticks: 0 }, end: { ticks: 4 * ppq } }
+const groove = hats.extractGroove({ grid, steps: 16 })
+hats.quantize({ grid, strength: 0.5, range })
+hats.swing({ grid, ratio: 0.55, range })
+hats.humanize({ ticks: 3, velocity: 4, seed: 42, range })
+song.sequence({ track: 'snare' }).applyGroove({ grid, groove, strength: 0.7 })
+```
+
+These methods also work on any MidiTrack from `libmsx/midi`. The sequence
+is the underlying SMF track. Project tracks bound to the same MIDI index
+share edits, including Type 0 arrangements. Use a channel filter if needed.
+The notes getter returns detached values. Edit before live preparation, which
+takes a snapshot. Later changes are available to new offline renders and MIDI
+exports. Reopen the saved project to hear those changes in a new live session.
+
+- Range matches note starts in [start, end), optionally filtered by note
+  (0–127) and channel (0–15). Times and durations are integer ticks.
+  Omit range for all matched notes. Mutations below return the match count.
+- `track.update({ range, velocity: 100, duration: { ticks: 240 } })` replaces
+  supplied fields only. Other fields are note, channel, start and releaseVelocity.
+  Velocity is 1–127, release velocity 0–127 and new durations are positive.
+  `track.remove({ range })` deletes both events. Use an explicit empty range
+  to remove all matched notes. Unpaired events and controllers remain.
+- `track.transpose({ semitones: -12, range })` and `track.shift({ ticks: 3, range })`
+  accept signed integers. Negative resulting times, invalid pitches and edits
+  that would exchange FIFO releases reject the batch before changing events.
+  The original end marker can extend but does not shrink automatically.
+- Grids are positive integer tick intervals anchored at zero. At 32640 PPQ a
+  sixteenth is 8160 ticks. Quantize moves starts toward the nearest line,
+  rounding ties forward. Strength ranges from 0 to 1 (default 1). Swing adds
+  a delay to odd slots. Ratio is the first subdivision's share of a pair,
+  from 0.5 (straight) to 0.75. Repeated swing adds more delay.
+- Humanize adds independent uniform integer offsets within ±ticks and ±velocity.
+  Both default to zero. Seed is unsigned 32-bit, default zero. Time is clamped
+  at zero and velocity to 1–127. All timing transforms preserve note lengths.
+- A groove stores the mean timing offset per repeating slot as a fraction of
+  the grid interval. Use 1–65536 steps. Empty slots have zero offset. Applying
+  a groove blends toward its target grid with strength 0–1 (default 1).
+  Use the destination PPQ to choose the target grid. Dynamics are unchanged.
+
+## Pad quantization
+
+```ts
+await song.play()
+song.trigger({ track: 'kick', note: 36, quantize: { ticks: 8160 } })
+song.trigger({ track: 'snare', note: 38, quantize: false })
+```
+
+The worklet schedules each quantized one-shot at the first grid frame at or
+after receipt during playback. It follows tempo changes and can split a block.
+This adds up to one grid interval of musical delay. A hit crossing the loop
+end sounds on wrap. With no remaining line before song end it plays immediately.
+Pause freezes pending hits. Stop, seek, restart or changing the loop clears them.
+Pads outside playback, held keys and standalone instruments remain immediate.
+The playground grid affects future taps only. Scoring uses the original input
+timestamp. Pad monitoring does not record notes or modify imported MIDI.
+
+## Stem export
+
+```ts
+const files = await song.renderStems({
+  directory: './stems',
+  groups: { drums: ['kick', 'snare', 'hihat'], bass: ['bass'] },
+  sampleRate: 44100,
+  bitDepth: 24,
+})
+```
+
+Omit groups for one WAV per project track or pass tracks to select a subset.
+Names start with an ASCII letter followed by letters, digits, underscores or
+hyphens. Names must be unique ignoring case. Every stem uses the same range,
+timeline length, sample rate and tail. Mute, solo, routing, gain, pan and track
+inserts remain active. Bus and master inserts default to bypass. Set sharedEffects
+to true to process each isolated stem through those inserts separately or
+effects to false to bypass all inserts. Nonlinear processing and independent
+voice limits mean summed stems can differ from a full mix.
+
+The method returns resolved file paths in export order. Node creates missing
+directories. Use a writable provider. Files are rendered sequentially and
+existing destinations are overwritten. A failed batch may leave earlier
+files on disk. Use a dedicated output directory and keep the project unchanged
+until the promise settles. No project references are rewritten.

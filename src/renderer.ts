@@ -25,6 +25,8 @@ export interface AudioOptions {
 export interface ProcessorOptions extends AudioOptions {
   /** Set to false to skip every insert without changing the mixer or project. */
   effects?: boolean
+  /** Enable bus and master inserts. Defaults to true for mixes and false for stems. */
+  sharedEffects?: boolean
   /** Optional track IDs to include, subject to project mute and solo settings. */
   tracks?: string[]
 }
@@ -77,7 +79,8 @@ export class AudioProcessor {
   readonly blockSize: number
   /** End of the last MIDI event or audio clip, whichever is later, before any render tail. */
   readonly durationFrames: number
-  private map?: TempoMap
+  /** Tempo snapshot shared by the scheduling and transport clocks. */
+  readonly map?: TempoMap
   private queue: Scheduled[] = []
   private clips: Clip[] = []
   private cursor = 0
@@ -119,7 +122,7 @@ export class AudioProcessor {
     this.blockSize = blockSize
     this.map = midi?.map
     for (const id of options.tracks ?? []) if (!Object.hasOwn(data.track, id)) throw Error('Unknown track ' + id)
-    this.mixer = new Mixer(data, blockSize, sampleRate, options.effects ?? true, options.tracks)
+    this.mixer = new Mixer(data, blockSize, sampleRate, options.effects ?? true, options.tracks, options.sharedEffects)
     this.sampler = new Sampler(polyphony)
     let duration = 0
     for (const t of midi?.tracks ?? [])
@@ -228,6 +231,16 @@ export class AudioProcessor {
     this.mixer.clear(frames)
     this.sampler.process(0, frames, true)
     this.mixer.finish(left, right, frames)
+  }
+
+  /** First playable grid line at or after the render head, mapped through the complete tempo map. */
+  nextGrid({ ticks }: { ticks: number }) {
+    const step = integer(ticks, 'grid', 1)
+    if (!this.map) throw Error('Input quantization requires MIDI')
+    const current = this.map.time({ frames: this.frame, sampleRate: this.sampleRate }).ticks
+    const base = Math.floor(current / step) * step
+    const candidate = this.at({ ticks: base })
+    return candidate >= this.frame ? candidate : this.at({ ticks: base + step })
   }
 
   /** Resolves an absolute frame. Only musical positions require a MIDI map. */

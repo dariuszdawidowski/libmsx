@@ -23,6 +23,14 @@ export interface Diagnostic {
   message: string
 }
 
+/** Export one WAV per track or named group. Shared inserts are skipped by default. */
+export type StemOptions = RenderOptions &
+  Encoding & {
+    directory: string
+    groups?: Record<string, string[]>
+    sharedEffects?: boolean
+  }
+
 type Load = { file: string }
 
 /** A loaded arrangement with editable settings and shared sample references owned by its engine. */
@@ -96,6 +104,13 @@ export class Song {
       ReturnType<typeof mix> & {
         readonly definition?: InstrumentDefinition
       }
+  }
+
+  /** Access the underlying SMF track. Project tracks sharing a MIDI index share edits. */
+  sequence({ track }: { track: string }) {
+    const index = this.track(track).midi
+    if (index === undefined || !this.midi) throw Error('Not a MIDI track: ' + track)
+    return this.midi.tracks[index]
   }
 
   /** Returns the editable settings of an existing bus. Unknown IDs throw. */
@@ -182,9 +197,9 @@ export class Song {
   }
 
   /** Play a percussive hit on an existing SFZ track. */
-  trigger({ track, ...key }: Key & { track: string }) {
+  trigger({ track, quantize, ...key }: Key & { track: string; quantize?: false | { ticks: number } }) {
     if (!this.instruments.has(track)) throw Error('Unknown instrument ' + track)
-    this.transport.input(track, key, 'trigger')
+    this.transport.input(track, key, 'trigger', quantize)
   }
 
   /** Start a held key on an existing SFZ track. */
@@ -240,6 +255,28 @@ export class Song {
   async render({ file, bitDepth = 24, ...options }: RenderOptions & Encoding & Load) {
     const pcm = await this.renderToBuffer(options)
     await pcm.save({ file, provider: this.provider, bitDepth })
+  }
+
+  /** Render aligned WAVs sequentially to bound peak memory. Existing destination files are overwritten. */
+  async renderStems({ directory, groups, tracks, sharedEffects = false, ...options }: StemOptions) {
+    this.check()
+    if (!directory.trim() || (groups && tracks)) throw Error('Specify a directory and either groups or tracks')
+    const stems = groups ? Object.entries(groups) : (tracks ?? this.tracks).map((id) => [id, [id]] as const)
+    if (!stems.length) throw Error('Empty stem selection')
+    const names = new Set<string>()
+    const jobs = stems.map(([name, ids]) => {
+      if (!/^[a-zA-Z][\w-]*$/.test(name) || names.has(name.toLowerCase()))
+        throw Error('Invalid or duplicate stem ' + name)
+      names.add(name.toLowerCase())
+      if (!ids.length || ids.some((id) => !Object.hasOwn(this.document.data.track, id)))
+        throw Error('Invalid tracks for stem ' + name)
+      const file = this.provider.resolve(directory.replace(/[/\\]+$/, '') + '/' + name + '.wav')
+      if (this.files.includes(file)) throw Error('Stem would overwrite a source sample: ' + file)
+      return { file, tracks: [...ids] }
+    })
+    await this.provider.mkdir?.(directory)
+    for (const job of jobs) await this.render({ ...options, ...job, sharedEffects })
+    return jobs.map((job) => job.file)
   }
 
   /** Converts a position on the MIDI timeline using the engine sample rate unless overridden. */

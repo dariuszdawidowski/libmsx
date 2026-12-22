@@ -1,3 +1,5 @@
+import { Generator, checkMeter, extractPattern, phrase, type Clip } from './generator.js'
+import { integer } from './time.js'
 import { WebAudioBackend, type PlaybackOptions, type AudioBackend } from './backend.js'
 import { Transport, type LoopRange, type Key } from './transport.js'
 import type { LiveData } from './live.js'
@@ -10,7 +12,7 @@ import {
   type RenderOptions,
 } from './renderer.js'
 import type { AudioSample, Encoding } from './wav.js'
-import { MidiFile, type TimePosition } from './midi.js'
+import { MidiFile, MidiTrack, type Event, type TimePosition } from './midi.js'
 import { ProjectDocument, mix, type ProjectData } from './project.js'
 import { resources, type ResourceProvider } from './resources.js'
 import { SampleManager } from './samples.js'
@@ -37,6 +39,7 @@ type Load = { file: string }
 export class Song {
   /** UI clock and controls for this arrangement. No device opens until prepare or play. */
   readonly transport: Transport
+  private sessionSeed?: number
   private savedMidi?: Uint8Array
   private holds = new Map<string, Promise<void>>()
   private closed = false
@@ -53,7 +56,17 @@ export class Song {
     private defaults: AudioOptions = {},
     existing = false,
     playback: PlaybackOptions = {},
+    private bank: Record<string, Clip> = {},
+    seed?: number,
   ) {
+    if (Object.keys(document.data.generator ?? {}).length) {
+      this.sessionSeed = integer(
+        seed ?? document.data.project.seed ?? defaults.seed ?? Math.floor(Math.random() * 4294967296),
+        'seed',
+        0,
+        0xffffffff,
+      )
+    }
     this.transport = new Transport(
       playback.backend ?? new WebAudioBackend(),
       (rate) => this.liveData(rate),
@@ -143,6 +156,7 @@ export class Song {
     }
     return {
       data: structuredClone(document.data),
+      patterns: this.bank,
       midi: midi ? { ppq: midi.ppq, tracks: midi.tracks.map((t) => ({ events: t.events })) } : undefined,
       instruments,
       samples,
@@ -150,10 +164,70 @@ export class Song {
         ...this.defaults,
         sampleRate,
         blockSize: Math.max(128, this.defaults.blockSize ?? 256),
-        seed: document.data.project.seed ?? this.defaults.seed,
+        seed: this.seed,
         panLaw: document.data.master?.panLaw ?? this.defaults.panLaw,
       },
     }
+  }
+
+  /** Effective seed shared by live choices, offline renders and generated MIDI. */
+  get seed() {
+    return this.sessionSeed ?? this.document.data.project.seed ?? this.defaults.seed ?? 0
+  }
+
+  /** Inspect a generated phrase at a one-based bar without moving the audio clock. Event ticks are absolute. */
+  phrase({ track, bar }: { track: string; bar: number }) {
+    this.check()
+    const sequences = this.document.data.generator
+    if (!this.midi || !sequences || !Object.hasOwn(sequences, track)) throw Error('Unknown generator ' + track)
+    const layer = new Generator({ sequence: sequences[track], bank: this.bank, track, seed: this.seed })
+    const id = layer.pick({ bar })
+    const startBar = Math.floor((bar - 1) / layer.bars) * layer.bars + 1
+    const base = (startBar - 1) * 4 * this.midi.ppq
+    const channel = this.document.data.track[track].channel
+    const events = this.bank[id].events
+      .filter(({ event }) => 'channel' in event && (channel === undefined || channel === event.channel))
+      .map(({ event }) => ({ ...event, tick: event.tick + base }))
+    return { id, startBar, bars: layer.bars, events }
+  }
+
+  /** Materialize a finite Type 1 arrangement with a conductor and one track per instrument. */
+  generate({ bars = this.document.data.project.bars ?? 16, seed = this.seed }: { bars?: number; seed?: number } = {}) {
+    this.check()
+    const midi = this.midi,
+      data = this.document.data
+    if (!midi || !Object.keys(data.generator ?? {}).length) throw Error('Expected a pattern project')
+    const length = integer(bars, 'bars', 1, 1024) * 4 * midi.ppq
+    const conductor: Event[] = midi.tracks.flatMap((track) =>
+      track.events
+        .filter((e) => e.tick < length && (e.type === 'setTempo' || e.type === 'timeSignature'))
+        .map((e) => ({ ...e })),
+    )
+    conductor.sort((a, b) => a.tick - b.tick)
+    conductor.push({ type: 'endOfTrack', tick: length })
+    const tracks = [new MidiTrack(conductor)]
+    for (const [id, t] of Object.entries(data.track)) {
+      if (t.midi === undefined) continue
+      const events: Event[] = [{ type: 'trackName', tick: 0, text: id }]
+      const sequence = data.generator && Object.hasOwn(data.generator, id) ? data.generator[id] : undefined
+      const layer = sequence ? new Generator({ sequence, bank: this.bank, track: id, seed }) : undefined
+      for (let offset = 0; offset < bars; offset += layer?.bars ?? bars) {
+        const base = offset * 4 * midi.ppq
+        const remaining = bars - offset
+        const clip = layer ? this.bank[layer.pick({ bar: offset + 1 })] : undefined
+        const entries: Clip['events'] =
+          clip && clip.bars <= remaining
+            ? clip.events
+            : phrase(clip ? clip.events.map((item) => item.event) : midi.tracks[t.midi].events, 0, remaining, midi.ppq)
+                .events
+        for (const { event } of entries)
+          if ('channel' in event && (t.channel === undefined || event.channel === t.channel))
+            events.push({ ...event, tick: base + event.tick })
+      }
+      events.push({ type: 'endOfTrack', tick: length })
+      tracks.push(new MidiTrack(events))
+    }
+    return new MidiFile({ ppq: midi.ppq, tracks })
   }
 
   /** Initialize live output and pads from a user gesture without starting the sequencer. */
@@ -161,9 +235,13 @@ export class Song {
     return this.transport.prepare()
   }
 
-  /** Start live playback at a musical or physical position. */
-  play(options?: { start?: TimePosition }) {
-    return this.transport.play(options)
+  /** Start live playback at a musical or physical position. Set a session seed before preparation. */
+  async play({ start, seed }: { start?: TimePosition; seed?: number } = {}) {
+    if (seed !== undefined) {
+      if (this.transport.ready && seed !== this.seed) throw Error('Choose a seed before preparing playback')
+      this.sessionSeed = integer(seed, 'seed', 0, 0xffffffff)
+    }
+    await this.transport.play({ start })
   }
 
   /** Freeze the current playhead. */
@@ -227,6 +305,7 @@ export class Song {
       {
         document,
         midi,
+        patterns: this.bank,
         instruments,
         sample: (id, region) => {
           const t = document.data.track[id]
@@ -239,7 +318,7 @@ export class Song {
       },
       {
         ...this.defaults,
-        seed: document.data.project.seed ?? this.defaults.seed,
+        seed: this.seed,
         ...options,
         panLaw: options.panLaw ?? document.data.master?.panLaw ?? this.defaults.panLaw,
       },
@@ -365,6 +444,7 @@ export class Song {
       if (t.instrument !== undefined) t.instrument = rebase(t.instrument)
       else t.audio = rebase(t.audio)
     }
+    for (const pattern of Object.values(data.pattern ?? {})) if (pattern.midi) pattern.midi = rebase(pattern.midi)
     const target = destination.replace(/\.msx$/i, '.mid')
     if ((await provider.exists(destination)) || (this.midi && (await provider.exists(target))))
       throw Error('Destination already exists: ' + destination)
@@ -400,7 +480,7 @@ export class MusicEngine {
       backend: backend ?? new WebAudioBackend({ sampleRate: options.sampleRate, latency }),
       calibration,
     }
-    this.defaults = audioSettings(options)
+    this.defaults = { ...audioSettings(options), seed: options.seed }
     this.provider = resources(provider)
     this.samples = new SampleManager({ provider })
   }
@@ -428,6 +508,30 @@ export class MusicEngine {
         })
       } catch (e) {
         issue(file, 'project.midi', e)
+      }
+    }
+
+    const bank: Record<string, Clip> = Object.create(null)
+    if (midi && document.data.pattern) {
+      const sources = new Map<string, MidiFile>()
+      if (project.midi) sources.set(provider.resolve(project.midi, file), midi)
+      try {
+        checkMeter(midi)
+      } catch (error) {
+        issue(file, 'project.midi', error)
+      }
+      for (const [id, pattern] of Object.entries(document.data.pattern)) {
+        try {
+          const key = provider.resolve(pattern.midi ?? project.midi!, file)
+          let input = sources.get(key)
+          if (!input) {
+            input = await MidiFile.load({ file: key, provider })
+            sources.set(key, input)
+          }
+          bank[id] = extractPattern({ midi: input, pattern, ppq: midi.ppq })
+        } catch (error) {
+          issue(file, 'pattern.' + id, error)
+        }
       }
     }
 
@@ -476,6 +580,7 @@ export class MusicEngine {
       warnings,
       instruments,
       files: [...files],
+      bank,
     }
   }
 
@@ -499,7 +604,7 @@ export class MusicEngine {
     }
   }
 
-  private async open(options: Load, source?: { data: ProjectData; midi?: MidiFile }) {
+  private async open(options: Load & { seed?: number }, source?: { data: ProjectData; midi?: MidiFile }) {
     const result = await this.inspect(options, source)
     if (result.errors.length)
       throw Error(result.errors.map((e) => e.file + ': ' + e.parameter + ' ' + e.message).join('\n'))
@@ -515,13 +620,15 @@ export class MusicEngine {
       this.defaults,
       !source?.midi,
       this.playback,
+      result.bank,
+      options.seed,
     )
     this.songs.add(song)
     return song
   }
 
-  /** Reads TOML, MIDI and SFZ. WAV decoding is deferred until preload or rendering. */
-  load(options: Load) {
+  /** Load project resources and snapshot MIDI phrases. A supplied seed overrides the generated session seed. */
+  load(options: Load & { seed?: number }) {
     return this.open(options)
   }
 
@@ -534,6 +641,7 @@ export class MusicEngine {
   /** Prepare a standalone SFZ instrument, including its output and sample bank. */
   async instrument({ file }: Load) {
     if (this.disposed) throw Error('MusicEngine disposed')
+    const pins = new Map<string, Promise<AudioSample>>()
     const transport = new Transport(
       this.playback.backend,
       async (rate) => {
@@ -542,8 +650,11 @@ export class MusicEngine {
         const definition = (await SfzDocument.load({ file: path, provider })).compile()
         const bank = new Map<string, AudioSample>()
         for (const r of definition.regions)
-          if (!bank.has(r.sample))
-            bank.set(r.sample, await this.samples.load({ file: provider.resolve(r.sample, path) }))
+          if (!bank.has(r.sample)) {
+            const key = provider.resolve(r.sample, path)
+            if (!pins.has(key)) pins.set(key, this.samples.retain({ file: key }))
+            bank.set(r.sample, await pins.get(key)!)
+          }
         return {
           data: { version: 1, project: {}, track: { live: { instrument: path, midi: 0 } } },
           midi: { ppq: 960, tracks: [{ events: [] }] },
@@ -554,7 +665,13 @@ export class MusicEngine {
       },
       undefined,
     )
-    const instrument = new Instrument(transport, () => this.instruments.delete(instrument))
+    const instrument = new Instrument(transport, async () => {
+      if (!this.instruments.delete(instrument)) return
+      for (const [key, pending] of pins) {
+        if (await pending.catch(() => undefined)) await this.samples.release({ file: key })
+      }
+      pins.clear()
+    })
     this.instruments.add(instrument)
     try {
       await transport.prepare()
@@ -584,7 +701,7 @@ export class MusicEngine {
 export class Instrument {
   constructor(
     private transport: Transport,
-    private detach: () => void,
+    private detach: () => Promise<void>,
   ) {}
 
   /** Audition a single pad, normally a one-shot region. */
@@ -604,7 +721,7 @@ export class Instrument {
 
   /** Disconnect this instrument from the engine output. */
   async dispose() {
-    this.detach()
     await this.transport.dispose()
+    await this.detach()
   }
 }

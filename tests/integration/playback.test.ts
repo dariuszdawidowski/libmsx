@@ -180,11 +180,15 @@ it('projects timestamps against historical output anchors and accounts for calib
 it('plays a standalone held key and releases it without a sequence', async () => {
   const { engine, backend } = await setup()
   const instrument = await engine.instrument({ file: 'bank.sfz' })
+  engine.samples.releaseUnused()
+  expect(engine.samples.stats().referencedSamples).toBe(1)
   instrument.noteOn({ note: 60 })
   expect(backend.pull(5)).toEqual([1, 0.75, 0.5, 0.25, 1])
   instrument.noteOff({ note: 60 })
   expect(backend.pull(2)).toEqual([0, 0])
   await instrument.dispose()
+  engine.samples.releaseUnused()
+  expect(engine.samples.stats().cachedSamples).toBe(0)
   expect(backend.player).toBeUndefined()
   await engine.dispose()
 })
@@ -273,5 +277,47 @@ it('restores tick automation on wrap and seek and follows live solo changes', as
   expect(backend.pull(4)).toEqual(first)
   song.bus('group').solo = false
   expect(backend.pull(4)).toEqual(first)
+  await engine.dispose()
+})
+
+it('streams past the preview, seeks and loops reproducibly with bounded phrase cursors', async () => {
+  const { engine, backend, song: base } = await setup()
+  const midi = base.midi!
+  const track = midi.tracks[0]
+  track.add({ note: 60, velocity: 127, start: { ticks: 16003 }, duration: { ticks: 3 } })
+  const song = await engine.create({
+    file: 'radio.msx',
+    midi,
+    data: {
+      version: 1,
+      project: { midi: 'clock.mid', bars: 1, seed: 123 },
+      track: { keys: { midi: 0, instrument: 'bank.sfz' } },
+      pattern: { a: { track: 0, bars: 1 }, b: { track: 0, startBar: 2, bars: 1 } },
+      generator: { keys: { patterns: ['a', 'b'] } },
+    },
+  })
+  await song.play()
+  expect(song.transport.endless).toBe(true)
+  expect(song.transport.duration.frames).toBe(16000)
+  const expected = await song.renderToBuffer({ sampleRate: rate, end: { bar: 4 }, blockSize: 73 })
+  const live = backend.pull(48000)
+  expect(live.length).toBe(expected.frameCount)
+  expect(live.every((v, i) => v === expected.channels[0][i])).toBe(true)
+  expect(live[16001]).toBe(0)
+  expect(live[16003]).toBe(1)
+  expect(live[32001]).toBe(1)
+  expect(song.transport.frames).toBe(48000)
+  expect(song.transport.state).toBe('playing')
+  song.seek({ bar: 3, tick: 2 })
+  expect(backend.pull(8)).toEqual(live.slice(32002, 32010))
+  song.loop({ start: at(16002), end: at(16007) })
+  song.seek(at(16002))
+  const phrase = live.slice(16002, 16007)
+  expect(backend.pull(10)).toEqual([...phrase, ...phrase])
+  song.stop()
+  expect(backend.pull(3)).toEqual([0, 0, 0])
+  expect(MidiFile.parse(song.generate({ bars: 3 }).encode()).tracks[1].notes.map((n) => n.startTick)).toEqual([
+    1, 16003, 32001,
+  ])
   await engine.dispose()
 })

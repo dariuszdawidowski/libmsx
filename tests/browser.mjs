@@ -146,6 +146,21 @@ try {
     await page.click('#stop')
     assert.equal(await page.textContent('#status'), '')
     console.log('Dub mix worklet and return solo passed')
+    await page.selectOption('#example', '/examples/radio.msx')
+    await page.click('form button')
+    await page.waitForFunction(() => document.querySelector('#title').textContent.includes('Endless radio'))
+    await page.click('#play')
+    await page.waitForFunction(() => document.querySelector('#phrases').textContent.includes('kick'))
+    await page.evaluate(() => {
+      const seek = document.querySelector('#seek')
+      seek.value = seek.max
+      seek.dispatchEvent(new Event('change'))
+    })
+    await page.waitForFunction(() => parseInt(document.querySelector('#beat').textContent) >= 17)
+    assert.equal(await page.textContent('#state'), 'playing')
+    await page.click('#pads button')
+    await page.click('#stop')
+    console.log('Generated radio passed its 16-bar preview')
   }
   console.log('Chrome smoke test passed')
 } finally {

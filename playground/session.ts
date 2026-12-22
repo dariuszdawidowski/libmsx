@@ -10,6 +10,7 @@ let engine: MusicEngine | undefined,
   song: Song | undefined,
   animation = 0
 let dragging = false
+let lastBar = 0
 const automation: ((frame: number) => void)[] = []
 
 function report(error: unknown) {
@@ -91,13 +92,26 @@ function pads(session: Song) {
     button.disabled = true
     const index = session.document.data.track[track].midi!
     const map = session.midi!.map
-    const targets = session.midi!.tracks[index].notes.map((n) => map.time({ ticks: n.startTick }).milliseconds)
+    const generated = Object.hasOwn(session.document.data.generator ?? {}, track)
+    const fixed = session.midi!.tracks[index].notes.map((n) => map.time({ ticks: n.startTick }).milliseconds)
 
     function hit(event: Event) {
       const division = Number(el<HTMLSelectElement>('grid').value)
       const quantize = division ? { ticks: Math.max(1, Math.round(map.ppq / division)) } : false
       session.trigger({ track, note, velocity: 112, quantize })
-      const time = session.time({ timestamp: event.timeStamp }).milliseconds
+      const position = session.time({ timestamp: event.timeStamp })
+      const time = position.milliseconds
+      // Include adjacent bars so early and late taps across a phrase boundary are scored correctly.
+      const targets = generated
+        ? [position.bar! - 1, position.bar!, position.bar! + 1]
+            .filter((bar) => bar > 0)
+            .flatMap((bar) =>
+              session
+                .phrase({ track, bar })
+                .events.filter((e) => e.type === 'noteOn' && e.velocity)
+                .map((e) => map.time({ ticks: e.tick }).milliseconds),
+            )
+        : fixed
       const delta = targets.reduce((best, t) => (Math.abs(time - t) < Math.abs(best) ? time - t : best), Infinity)
       el('hit').textContent =
         label +
@@ -140,11 +154,19 @@ function display() {
   if (!song) return
   const t = song.transport,
     pos = t.audible
+  if (t.endless && pos.bar && lastBar !== pos.bar) {
+    lastBar = pos.bar
+    const current = song
+    el('phrases').textContent = Object.keys(current.document.data.generator ?? {})
+      .map((track) => current.phrase({ track, bar: lastBar }).id)
+      .join(' · ')
+  }
   for (const draw of automation) draw(pos.frames)
   const centis = Math.floor(pos.seconds * 100)
   el('clock').textContent = Math.floor(centis / 6000) + ':' + ((centis % 6000) / 100).toFixed(2).padStart(5, '0')
   el('beat').textContent = pos.bar ? pos.bar + ' / ' + pos.beat : '—'
   el('tempo').textContent = pos.bpm?.toFixed(1) ?? '—'
+  if (t.endless && pos.seconds >= Number(seek.max)) seek.max = String(pos.seconds + t.duration.seconds)
   if (!dragging) seek.value = String(pos.seconds)
   const stats = t.stats()
   el('device').textContent = [
@@ -204,6 +226,9 @@ document.querySelector('audio')!.onplay = (event) => {
 /** Release the previous graph and any decoded samples when opening another project. */
 export function resetSession() {
   cancelAnimationFrame(animation)
+  lastBar = 0
+  el('phrases').textContent = ''
+  el('phrases').hidden = true
   automation.length = 0
   void engine?.dispose()
   engine = undefined
@@ -231,11 +256,14 @@ export async function inspect(file: string) {
     updateButton(session)
     if (event === 'error') report(session.transport.error)
   })
-  el('title').textContent = session.title ?? 'Untitled'
+  const generated = Object.keys(session.document.data.generator ?? {}).length > 0
+  el('phrases').hidden = !generated
+  el('title').textContent = (session.title ?? 'Untitled') + (generated ? ' · ∞ · Seed ' + session.seed : '')
   el('state').textContent = 'Stopped'
   el('live').hidden = false
   for (const id of session.tracks) channel(id, session.track(id))
   for (const id of Object.keys(session.document.data.bus ?? {})) channel(id, session.bus(id))
   channel('Master', session.master, true)
   pads(session)
+  return session.seed
 }

@@ -50,6 +50,29 @@ describe.skipIf(!existsSync(root + 'Off-Center-SFZ.mid'))('Off Center', () => {
     await engine.dispose()
   }, 30000)
 
+  it('replays a flattened radio take sample-for-sample with a different block size', async () => {
+    const engine = new MusicEngine()
+    try {
+      const song = await engine.load({ file: 'examples/radio.msx', seed: 1994 })
+      const midi = MidiFile.parse(song.generate().encode())
+      expect(midi.ppq).toBe(32640)
+      expect(midi.tracks.map((t) => t.name)).toEqual([undefined, ...song.tracks])
+      const data = structuredClone(song.document.data)
+      delete data.pattern
+      delete data.generator
+      delete data.project.bars
+      data.project.seed = song.seed
+      const plain = await engine.create({ file: 'examples/take.msx', data, midi })
+      const streamed = await song.renderToBuffer({ blockSize: 128 })
+      const rendered = await plain.renderToBuffer({ blockSize: 511 })
+      expect(streamed.frameCount).toBe(1946482)
+      for (const [i, c] of streamed.channels.entries())
+        expect(Buffer.from(c.buffer).equals(Buffer.from(rendered.channels[i].buffer))).toBe(true)
+    } finally {
+      await engine.dispose()
+    }
+  }, 60000)
+
   it('renders a complete mix independently of block boundaries', async () => {
     const engine = new MusicEngine()
     try {

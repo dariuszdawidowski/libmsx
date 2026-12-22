@@ -1,3 +1,4 @@
+import type { Clip } from './generator.js'
 import { AudioProcessor, type ProcessorOptions } from './renderer.js'
 import { TempoMap } from './time.js'
 import type { Event } from './midi.js'
@@ -7,6 +8,7 @@ import type { AudioSample } from './wav.js'
 
 /** Prepared assets cross the worklet boundary once. Shared buffers remain shared within the clone. */
 export interface LiveData {
+  patterns?: Record<string, Clip>
   data: ProjectData
   midi?: { ppq: number; tracks: { events: Event[] }[] }
   instruments: ReadonlyMap<string, InstrumentDefinition>
@@ -37,6 +39,7 @@ export function liveProcessor(plan: LiveData) {
   return new AudioProcessor(
     {
       document: { data },
+      patterns: plan.patterns,
       midi: midi && map ? { tracks: midi.tracks, map } : undefined,
       instruments,
       sample: (id, region) => samples.get(id)!.get(region ?? '')!,
@@ -97,8 +100,11 @@ export class LivePlayer {
         break
       case 'input':
         if (c.grid && this.state === 'playing') {
-          const frame = Math.min(p.nextGrid({ ticks: c.grid }), this.loop?.end ?? p.durationFrames)
-          if (!this.loop && frame === p.durationFrames) {
+          const frame = Math.min(
+            p.nextGrid({ ticks: c.grid }),
+            this.loop?.end ?? (p.endless ? Infinity : p.durationFrames),
+          )
+          if (!this.loop && !p.endless && frame === p.durationFrames) {
             p.input(c.id, c.event, c.trigger, c.oneShot)
             break
           }
@@ -139,7 +145,7 @@ export class LivePlayer {
         if (offset === 0) p.audition(left, right)
         return
       }
-      const end = this.loop?.end ?? p.durationFrames
+      const end = this.loop?.end ?? (p.endless ? Infinity : p.durationFrames)
       if (p.position >= end) {
         if (!this.loop) {
           this.state = 'ended'

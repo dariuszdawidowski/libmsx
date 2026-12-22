@@ -1,0 +1,99 @@
+import { expect, it } from 'vitest'
+import { Generator, MidiFile, MidiTrack, ProjectDocument, extractPattern, type Sequence } from '../../src/index.js'
+
+const bank = { a: { bars: 2 }, b: { bars: 2 }, fill: { bars: 2 } }
+
+function layer(sequence: Sequence, seed = 1994) {
+  return new Generator({ sequence, bank, track: 'kick', seed })
+}
+
+it('sequences ordered patterns and substitutes fills on phrase boundaries', () => {
+  const g = layer({ patterns: ['a', 'b'], changeEvery: 4, fill: 'fill', fillEvery: 8 })
+  expect(Array.from({ length: 10 }, (_, i) => g.pick({ bar: i + 1 }))).toEqual([
+    'a',
+    'a',
+    'a',
+    'a',
+    'b',
+    'b',
+    'fill',
+    'fill',
+    'a',
+    'a',
+  ])
+})
+
+it('chooses weighted phrases by absolute index independent of seek order', () => {
+  const opts = { patterns: ['a', 'b', 'fill'], weights: [3, 1, 0] }
+  const g = layer(opts),
+    other = layer(opts, 42)
+  const ids = Array.from({ length: 512 }, (_, i) => g.pick({ bar: 1 + 2 * i }))
+  expect(ids.includes('fill')).toBe(false)
+  expect(ids.filter((id) => id === 'a').length).toBeGreaterThan(320)
+  expect(ids.filter((id) => id === 'b').length).toBeGreaterThan(70)
+  expect(ids.some((id, i) => other.pick({ bar: 1 + 2 * i }) !== id)).toBe(true)
+  expect(ids.reverse()).toEqual(Array.from({ length: 512 }, (_, i) => g.pick({ bar: 1024 - i * 2 })))
+})
+
+it('clips overlapping notes FIFO, closes pedal and retains tick deviations at 32640 PPQ', () => {
+  const tick = 32640 * 4
+  const midi = new MidiFile({
+    ppq: 32640,
+    tracks: [
+      new MidiTrack([
+        { type: 'noteOn', channel: 0, noteNumber: 60, velocity: 111, tick: tick + 3 },
+        { type: 'noteOn', channel: 0, noteNumber: 60, velocity: 112, tick: tick + 5 },
+        { type: 'controller', channel: 0, controllerType: 64, value: 127, tick: tick + 5 },
+        { type: 'noteOff', channel: 0, noteNumber: 60, velocity: 25, tick: tick + 19 },
+        { type: 'noteOn', channel: 0, noteNumber: 61, velocity: 100, tick: tick * 2 },
+      ]),
+    ],
+  })
+  const pattern = { track: 0, startBar: 2, bars: 1 }
+  const clip = extractPattern({ midi, pattern })
+  expect(clip.events.map((item) => item.event.tick)).toEqual([3, 5, 5, 19, tick, tick])
+  expect(clip.events.map((item) => item.trigger)).toEqual([0, 1, -1, 0, 1, -1])
+  expect(clip.events.at(-1)?.event).toMatchObject({ type: 'controller', value: 0 })
+  expect(() => extractPattern({ midi, pattern, ppq: 960 })).toThrow(/PPQ/)
+  expect(midi.tracks[0].events[0].tick).toBe(tick + 3)
+})
+
+it('rejects invalid weights, lengths, missing sources and incompatible generator targets', () => {
+  for (const sequence of [
+    { patterns: ['missing'] },
+    { patterns: [] },
+    { patterns: ['a'], weights: [0] },
+    { patterns: ['a', 'b'], weights: [1] },
+    { patterns: ['a'], changeEvery: 3 },
+    { patterns: ['a'], fillEvery: 4 },
+    { patterns: ['a'], fill: 'b', fillEvery: 3 },
+  ])
+    expect(() => layer(sequence)).toThrow()
+  expect(
+    () =>
+      new ProjectDocument({
+        version: 1,
+        project: { midi: 'test.mid' },
+        track: { a: { audio: 'a.wav' } },
+        pattern: { a: { track: 0, bars: 1 } },
+        generator: { a: { patterns: ['a'] } },
+      }),
+  ).toThrow(/generator.a/)
+})
+
+it('ignores a previous held note and retains the actual release at the exclusive boundary', () => {
+  const midi = new MidiFile({
+    ppq: 100,
+    tracks: [
+      new MidiTrack([
+        { type: 'noteOn', channel: 1, noteNumber: 36, velocity: 100, tick: 399 },
+        { type: 'noteOn', channel: 1, noteNumber: 36, velocity: 105, tick: 401 },
+        { type: 'noteOff', channel: 1, noteNumber: 36, velocity: 10, tick: 402 },
+        { type: 'noteOff', channel: 1, noteNumber: 36, velocity: 80, tick: 800 },
+      ]),
+    ],
+  })
+  const clip = extractPattern({ midi, pattern: { track: 0, startBar: 2, bars: 1 } })
+  expect(clip.events.map((item) => item.event.tick)).toEqual([1, 400])
+  expect(clip.events[1].event).toMatchObject({ velocity: 80 })
+})

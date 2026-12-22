@@ -1,0 +1,148 @@
+mimetype = "application/msx+toml"
+version = 1
+
+# The clock, instrumentation and all phrases come from the optional Off Center assets.
+[project]
+title = "Endless radio"
+midi = "Off-Center/Off-Center-SFZ.mid"
+bars = 16
+
+[master]
+panLaw = 0
+
+[[master.effect]]
+type = "vinylNoise"
+level = -53
+crackle = 3
+
+[[master.effect]]
+type = "saturation"
+drive = 0.1
+
+[[master.effect]]
+type = "limiter"
+ceiling = -1
+
+[track.kick]
+midi = 1
+instrument = "Off-Center/Instruments/01-Kick.sfz"
+
+[track.snare]
+midi = 2
+instrument = "Off-Center/Instruments/02-Snare.sfz"
+
+[track.hihat]
+midi = 3
+instrument = "Off-Center/Instruments/03-HiHat.sfz"
+
+[track.bass]
+midi = 4
+instrument = "Off-Center/Instruments/04-Bass.sfz"
+
+[track.piano]
+midi = 5
+instrument = "Off-Center/Instruments/05-Electric-Piano.sfz"
+
+[track.vibes]
+midi = 6
+instrument = "Off-Center/Instruments/06-Vibes.sfz"
+gain = -3
+
+# Two-bar drum phrases retain the drummer's microtiming.
+[pattern.kickA]
+track = 1
+startBar = 5
+bars = 2
+
+[pattern.kickB]
+track = 1
+startBar = 7
+bars = 2
+
+[pattern.kickFill]
+track = 1
+startBar = 11
+bars = 2
+
+[generator.kick]
+patterns = ["kickA", "kickB"]
+weights = [3, 2]
+changeEvery = 4
+fill = "kickFill"
+fillEvery = 8
+
+[pattern.snareA]
+track = 2
+startBar = 5
+bars = 2
+
+[pattern.snareB]
+track = 2
+startBar = 7
+bars = 2
+
+[generator.snare]
+patterns = ["snareA", "snareB"]
+
+[pattern.hatsA]
+track = 3
+startBar = 5
+bars = 2
+
+[pattern.hatsB]
+track = 3
+startBar = 11
+bars = 2
+
+[generator.hihat]
+patterns = ["hatsA", "hatsB"]
+weights = [4, 1]
+
+# Keep melodic changes aligned to four-bar phrases.
+[pattern.bassA]
+track = 4
+startBar = 5
+bars = 4
+
+[pattern.bassB]
+track = 4
+startBar = 9
+bars = 4
+
+[generator.bass]
+patterns = ["bassA", "bassB"]
+weights = [3, 1]
+
+[pattern.pianoA]
+track = 5
+startBar = 5
+bars = 4
+
+[pattern.pianoB]
+track = 5
+startBar = 9
+bars = 4
+
+[generator.piano]
+patterns = ["pianoA", "pianoB"]
+weights = [1, 1]
+changeEvery = 8
+
+[pattern.vibesA]
+track = 6
+startBar = 5
+bars = 4
+
+[pattern.vibesB]
+track = 6
+startBar = 9
+bars = 4
+
+[pattern.break]
+track = 1
+startBar = 1
+bars = 4
+
+[generator.vibes]
+patterns = ["vibesA", "vibesB", "break"]
+weights = [2, 1, 2]

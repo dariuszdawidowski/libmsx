@@ -1,0 +1,193 @@
+import { integer } from './time.js'
+import type { Event, MidiFile } from './midi.js'
+
+/** One 4/4 excerpt. Omit midi to read the project SMF. Source tracks are zero-based, bars one-based. */
+export interface Pattern {
+  midi?: string
+  track: number
+  startBar?: number
+  bars: number
+}
+
+/** One independently repeating layer, keyed by its destination project track ID. */
+export interface Sequence {
+  patterns: string[]
+  /** Relative weights opt into seeded selection. Without weights, play the list in order. */
+  weights?: number[]
+  /** Hold each choice for this many bars. Defaults to the pattern length. */
+  changeEvery?: number
+  /** Substitute this pattern at the end of each fillEvery-bar interval. */
+  fill?: string
+  fillEvery?: number
+}
+
+/** Prepared relative events and FIFO note IDs. No audio resources are needed for sequencing. */
+export interface Clip {
+  bars: number
+  events: { event: Event; trigger: number }[]
+}
+
+/** This sequencer currently uses fixed four-quarter bars. Tempo changes are independent of meter. */
+export function checkMeter(midi: MidiFile) {
+  for (const track of midi.tracks)
+    for (const event of track.events) {
+      if (event.type === 'timeSignature' && (event.numerator !== 4 || event.denominator !== 4))
+        throw Error('Pattern sequencing requires 4/4 meter')
+    }
+}
+
+/** Extract a phrase on a common timebase. Never round an onset or a release to a coarser PPQ. */
+export function extractPattern({
+  midi,
+  pattern,
+  ppq = midi.ppq,
+}: {
+  midi: MidiFile
+  pattern: Pattern
+  ppq?: number
+}): Clip {
+  integer(ppq, 'ppq', 1, 32767)
+  checkMeter(midi)
+  const track = midi.tracks[integer(pattern.track, 'track')]
+  if (!track) throw Error('Missing MIDI track ' + pattern.track)
+  const bars = integer(pattern.bars, 'bars', 1, 1024)
+  const start = (integer(pattern.startBar ?? 1, 'startBar', 1, 1000000) - 1) * 4 * midi.ppq
+  return phrase(track.events, start, bars, midi.ppq, ppq)
+}
+
+/** Clip channel events to a phrase, also used to finish a partial final phrase during MIDI export. */
+export function phrase(source: Event[], start: number, bars: number, sourcePPQ: number, ppq = sourcePPQ): Clip {
+  const stop = start + bars * 4 * sourcePPQ
+  const length = bars * 4 * ppq
+  const events: Clip['events'] = []
+  const active = new Map<number, number[]>()
+  const prior = new Map<number, number>()
+  const pedal = new Set<number>(),
+    bend = new Set<number>()
+  let next = 0
+  for (const e of source) {
+    if (e.tick > stop) break
+    if (!('channel' in e)) continue
+    const release = e.type === 'noteOff' || (e.type === 'noteOn' && !e.velocity)
+    // An earlier held key can release inside this excerpt, before another key of the same pitch.
+    if (e.type === 'noteOn' || e.type === 'noteOff') {
+      const key = e.channel * 128 + e.noteNumber
+      const count = prior.get(key) ?? 0
+      if (e.tick < start && !release) prior.set(key, count + 1)
+      if (release && count) {
+        prior.set(key, count - 1)
+        continue
+      }
+    }
+    if (e.tick < start || (e.tick === stop && !release)) continue
+    const scaled = ((e.tick - start) * ppq) / sourcePPQ
+    if (!Number.isSafeInteger(scaled)) throw Error('Project PPQ cannot represent source tick ' + e.tick + ' exactly')
+    const event = { ...e, tick: scaled }
+    let trigger = -1
+    if (event.type === 'noteOn' || event.type === 'noteOff') {
+      const key = event.channel * 128 + event.noteNumber
+      const queue = active.get(key) ?? []
+      if (event.type === 'noteOn' && event.velocity) {
+        trigger = next++
+        queue.push(trigger)
+        active.set(key, queue)
+      } else {
+        trigger = queue.shift() ?? -1
+        if (trigger < 0) continue
+      }
+    }
+    if (event.type === 'controller' && event.controllerType === 64) {
+      if (event.value >= 64) pedal.add(event.channel)
+      else pedal.delete(event.channel)
+    }
+    if (event.type === 'pitchBend') {
+      if (event.value) bend.add(event.channel)
+      else bend.delete(event.channel)
+    }
+    events.push({ event, trigger })
+  }
+  // Release notes crossing the half-open boundary before the following phrase attacks.
+  for (const [key, queue] of active)
+    for (const trigger of queue)
+      events.push({
+        event: { type: 'noteOff', tick: length, channel: key >> 7, noteNumber: key % 128, velocity: 0 },
+        trigger,
+      })
+  for (const channel of pedal)
+    events.push({ event: { type: 'controller', tick: length, channel, controllerType: 64, value: 0 }, trigger: -1 })
+  for (const channel of bend)
+    events.push({ event: { type: 'pitchBend', tick: length, channel, value: 0 }, trigger: -1 })
+  return { bars, events }
+}
+
+/** Validate a pattern sequence against the available phrase lengths. */
+export function validateSequence(s: Sequence, bank: Record<string, { bars: number }>, path: string) {
+  if (!Array.isArray(s.patterns) || !s.patterns.length) throw Error(path + '.patterns: expected a nonempty array')
+  const ids = s.fill === undefined ? s.patterns : [...s.patterns, s.fill]
+  for (const id of ids)
+    if (typeof id !== 'string' || !Object.hasOwn(bank, id)) throw Error(path + '.patterns: unknown pattern ' + id)
+  const length = integer(bank[s.patterns[0]].bars, path + '.bars', 1, 1024)
+  if (ids.some((id) => bank[id].bars !== length)) throw Error(path + ': patterns must have equal bar lengths')
+  if (
+    s.weights !== undefined &&
+    (!Array.isArray(s.weights) ||
+      s.weights.length !== s.patterns.length ||
+      s.weights.some((w) => !Number.isFinite(w) || w < 0) ||
+      !Number.isFinite(s.weights.reduce((a, b) => a + b, 0)) ||
+      !s.weights.some((w) => w > 0))
+  )
+    throw Error(path + '.weights: expected one nonnegative weight per pattern and a positive sum')
+  if ((s.fill === undefined) !== (s.fillEvery === undefined))
+    throw Error(path + ': fill and fillEvery must be supplied together')
+  for (const key of ['changeEvery', 'fillEvery'] as const) {
+    const n = s[key]
+    if (n !== undefined && integer(n, path + '.' + key, 1) % length)
+      throw Error(path + '.' + key + ': expected a multiple of ' + length)
+  }
+  return length
+}
+
+/** Random-access phrase selection. Each choice depends only on layer ID, seed and absolute phrase index. */
+export class Generator {
+  readonly bars: number
+  private hash: number
+  private total: number
+  private sequence: Sequence
+
+  constructor({
+    sequence,
+    bank,
+    track,
+    seed = 0,
+  }: {
+    sequence: Sequence
+    bank: Record<string, { bars: number }>
+    track: string
+    seed?: number
+  }) {
+    this.bars = validateSequence(sequence, bank, 'generator.' + track)
+    this.sequence = { ...sequence, patterns: [...sequence.patterns], weights: sequence.weights?.slice() }
+    this.hash = integer(seed, 'seed', 0, 0xffffffff)
+    for (let i = 0; i < track.length; i++) this.hash = Math.imul(this.hash ^ track.charCodeAt(i), 16777619)
+    this.total = sequence.weights?.reduce((a, b) => a + b, 0) ?? 0
+  }
+
+  /** Select the phrase covering the given one-based bar, including periodic fills. */
+  pick({ bar }: { bar: number }) {
+    const s = this.sequence
+    const index = integer(bar, 'bar', 1) - 1
+    if (s.fillEvery && index % s.fillEvery >= s.fillEvery - this.bars) return s.fill!
+    const group = Math.floor(index / (s.changeEvery ?? this.bars))
+    if (!s.weights) return s.patterns[group % s.patterns.length]
+    // Mix the absolute group rather than consuming mutable RNG state during playback.
+    let x = this.hash + Math.imul(group + 1, 0x9e3779b9)
+    x = Math.imul(x ^ (x >>> 16), 0x7feb352d)
+    x = Math.imul(x ^ (x >>> 15), 0x846ca68b)
+    let draw = (((x ^ (x >>> 16)) >>> 0) / 4294967296) * this.total
+    for (let i = 0; i < s.weights.length; i++) {
+      draw -= s.weights[i]
+      if (draw < 0) return s.patterns[i]
+    }
+    return s.patterns[s.weights.length - 1]
+  }
+}

@@ -106,7 +106,7 @@ export class Transport {
     const p = this.processor
     const start = this.range.start ? p.at(this.range.start) : 0,
       end = this.range.end ? p.at(this.range.end) : p.durationFrames
-    if (end <= start || end > p.durationFrames) throw RangeError('Invalid loop range')
+    if (end <= start || (!p.endless && end > p.durationFrames)) throw RangeError('Invalid loop range')
     return { start, end }
   }
 
@@ -130,7 +130,7 @@ export class Transport {
       const loop = anchor.loop
       if (loop && frame >= loop.end) frame = loop.start + ((frame - loop.start) % (loop.end - loop.start))
     }
-    return this.describe(Math.min(this.processor?.durationFrames ?? 0, frame))
+    return this.describe(this.endless ? frame : Math.min(this.processor?.durationFrames ?? 0, frame))
   }
 
   /** Render head in device frames, seconds and optional musical coordinates. */
@@ -143,7 +143,12 @@ export class Transport {
     return this.locate(this.backend.clock(performance.now()))
   }
 
-  /** Timeline length after preparation, excluding tails. */
+  /** True when the player continues generating phrases past the preview duration. */
+  get endless() {
+    return this.processor?.endless ?? false
+  }
+
+  /** Timeline or generated preview length after preparation, excluding tails. */
   get duration() {
     return this.describe(this.processor?.durationFrames ?? 0)
   }
@@ -253,7 +258,7 @@ export class Transport {
     const p = this.processor!
     const position = start ?? this.pending
     const frame = position ? p.at(position) : (this.bounds?.start ?? 0)
-    if (frame >= p.durationFrames) throw RangeError('Playback start outside song')
+    if (!p.endless && frame >= p.durationFrames) throw RangeError('Playback start outside song')
     const point = p.checkpoint(frame)
     this.pending = undefined
     this.voices.clear()
@@ -330,6 +335,7 @@ export class Transport {
     const held = this.voices.get(name) ?? []
     const trigger = kind === 'noteOff' ? held.shift() : this.nextID--
     if (trigger === undefined) return
+    if (kind === 'noteOff' && !held.length) this.voices.delete(name)
     if (kind === 'noteOn') {
       held.push(trigger)
       this.voices.set(name, held)

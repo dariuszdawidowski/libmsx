@@ -48,6 +48,23 @@ export class TempoMap {
     }
   }
 
+  /** Absolute frame at a tick, without allocating a full musical position for each scheduled event. */
+  frameAt(ticks: number, sampleRate: number) {
+    integer(ticks, 'ticks')
+    integer(sampleRate, 'sampleRate', 1)
+    let low = 0,
+      high = this.tempo.length
+    while (low + 1 < high) {
+      const mid = Math.floor((low + high) / 2)
+      if (this.tempo[mid].tick <= ticks) low = mid
+      else high = mid
+    }
+    const tempo = this.tempo[low]
+    const total = tempo.total + BigInt(ticks - tempo.tick) * BigInt(tempo.us)
+    const den = BigInt(this.ppq) * 1000000n
+    return integer(Number((total * BigInt(sampleRate) + den / 2n) / den), 'frame')
+  }
+
   /** Resolves the nearest MIDI tick and its musical and physical coordinates. Output frames default to 44100 Hz. */
   time(position: TimePosition, { sampleRate = 44100 } = {}) {
     integer(sampleRate, 'sampleRate', 1)

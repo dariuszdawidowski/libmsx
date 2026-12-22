@@ -81,10 +81,14 @@ form.onsubmit = (event) => {
       if (mixes.size === 2) worker?.terminate()
     }
   }
-  worker.postMessage({ file })
-  void inspect(file).catch((error) => {
-    statusLine.textContent = String(error)
-  })
+  const current = worker
+  void inspect(file)
+    .then((seed) => {
+      if (worker === current && seed !== undefined) current.postMessage({ file, seed })
+    })
+    .catch((error) => {
+      if (worker === current) output.textContent = statusLine.textContent = String(error)
+    })
 }
 
 function requestMix(effects: boolean) {

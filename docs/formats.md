@@ -255,3 +255,76 @@ channels. Arbitrary ancillary chunks are not preserved. No compressed, extensibl
 or RF64 support. Integer export clips to the target range, without dithering.
 Float32 cannot preserve every 32-bit integer exactly. Linear resampling lacks an
 anti-aliasing filter. Files are decoded in memory, without streaming.
+
+## MIDI patterns and sequences
+
+Pattern banks are optional in project v1. The project MIDI supplies the clock,
+tempo changes and PPQ. Use 4/4 throughout all pattern sources and the host MIDI.
+A missing time signature defaults to 4/4. Ordinary arrangements keep their
+existing meter support.
+
+```toml
+mimetype = "application/msx+toml"
+version = 1
+
+[project]
+midi = "clock.mid"
+bars = 16
+seed = 1994
+
+[track.kick]
+instrument = "kick.sfz"
+midi = 0
+
+[pattern.main]
+midi = "../phrases/drums.mid"
+track = 1
+startBar = 1
+bars = 2
+
+[pattern.alt]
+midi = "../phrases/drums.mid"
+track = 1
+startBar = 3
+bars = 2
+
+[pattern.ending]
+midi = "../phrases/drums.mid"
+track = 1
+startBar = 5
+bars = 2
+
+[generator.kick]
+patterns = ["main", "alt"]
+weights = [4, 1]
+changeEvery = 4
+fill = "ending"
+fillEvery = 8
+```
+
+- Pattern names use the track ID syntax in a separate namespace. The source
+  MIDI path is relative to the project. Omit it to use project.midi. Track is
+  a zero-based SMF index including the conductor. StartBar is one-based
+  (1 through 1000000, default 1). Bars is an integer from 1 through 1024.
+- The selected interval includes its start and excludes its end. Notes already
+  held at the start are omitted. Active notes are released at the boundary.
+  Sustain and pitch bend return to neutral if left active. Instrument releases
+  and one-shots may ring into the next phrase. A silent interval is a rest.
+  Source tempo and metadata do not change the host timeline. Cross-PPQ
+  conversion requires every included event to land exactly on a host tick.
+- A generator ID names an instrument track. Its sequence replaces that track's
+  ordinary MIDI events. The existing track.midi must still be a valid host
+  index and sets event ordering. Its optional channel filter still applies.
+  Other tracks and WAV clips play once on their original timelines.
+- Patterns is a nonempty ordered list. Without weights, the list repeats in
+  order. Weights enable seeded draws with replacement. Supply one finite
+  nonnegative number per entry with a finite positive sum. Zero disables a
+  choice. All phrases in a layer, including the fill, must have equal length.
+  Different layers can run at different lengths.
+- ChangeEvery holds each choice for a whole number of bars, defaulting to
+  one phrase. Fill and fillEvery are a pair. The fill replaces the last phrase
+  of each interval. Both intervals must be positive multiples of the phrase
+  length. A fill does not shift the underlying schedule.
+- Project.bars is the preview and default export length, 1 through 1024 bars
+  (default 16). It does not stop live generation. Project.seed is an optional
+  unsigned 32-bit integer. Omit it and the engine seed for a new take on load.

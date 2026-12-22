@@ -1,3 +1,5 @@
+import { PatternStream } from './pattern-stream.js'
+import type { Clip as PatternClip } from './generator.js'
 import { checkPanLaw, monoGain, type PanLaw } from './pan.js'
 import type { Event, MidiFile } from './midi.js'
 import { integer, type TimePosition, type TempoMap } from './time.js'
@@ -51,6 +53,7 @@ export function audioSettings(options: AudioOptions) {
 }
 
 interface Source {
+  patterns?: Record<string, PatternClip>
   document: Pick<ProjectDocument, 'data'>
   midi?: Pick<MidiFile, 'map'> & { tracks: { events: Event[] }[] }
   instruments: ReadonlyMap<string, InstrumentDefinition>
@@ -77,10 +80,13 @@ interface Clip {
 export class AudioProcessor {
   readonly sampleRate: number
   readonly blockSize: number
-  /** End of the last MIDI event or audio clip, whichever is later, before any render tail. */
+  /** Finite arrangement or generated preview length in frames, before any render tail. */
   readonly durationFrames: number
   /** Tempo snapshot shared by the scheduling and transport clocks. */
   readonly map?: TempoMap
+  /** Generated timelines run beyond their finite preview until explicitly stopped. */
+  readonly endless: boolean
+  private streams: PatternStream[] = []
   private queue: Scheduled[] = []
   private clips: Clip[] = []
   private cursor = 0
@@ -121,6 +127,7 @@ export class AudioProcessor {
     this.sampleRate = sampleRate
     this.blockSize = blockSize
     this.map = midi?.map
+    this.endless = !!Object.keys(data.generator ?? {}).length
     for (const id of options.tracks ?? []) if (!Object.hasOwn(data.track, id)) throw Error('Unknown track ' + id)
     this.mixer = new Mixer(
       data,
@@ -164,6 +171,23 @@ export class AudioProcessor {
         part.zones.push(zone)
         for (let key = region.lokey; key <= region.hikey; key++) part.keys[key].push(zone)
       }
+      if (data.generator && Object.hasOwn(data.generator, id)) {
+        if (!source.patterns || !this.map) throw Error('Missing prepared pattern bank')
+        this.streams.push(
+          new PatternStream(
+            t.midi,
+            part,
+            t.channel,
+            this.map,
+            sampleRate,
+            source.patterns,
+            data.generator[id],
+            id,
+            seed,
+          ),
+        )
+        continue
+      }
       for (const event of track.events) {
         if (!('channel' in event) || (t.channel !== undefined && event.channel !== t.channel)) continue
         if (!['noteOn', 'noteOff', 'controller', 'pitchBend'].includes(event.type)) continue
@@ -177,6 +201,7 @@ export class AudioProcessor {
       }
     }
     if (live) this.initial = this.sampler.capture(this.parts)
+    if (this.endless) duration = this.at({ bar: (data.project.bars ?? 16) + 1 })
     this.durationFrames = integer(duration, 'duration')
     this.queue.sort((a, b) => a.frame - b.frame || a.event.tick - b.event.tick || a.track - b.track)
     // Pair overlapping notes FIFO once, independently of voice stealing or sample length.
@@ -199,24 +224,24 @@ export class AudioProcessor {
   /** Prepare a fast seek on the control thread, preserving MIDI and sample state without rendering the prefix. */
   checkpoint(frame: number) {
     if (!this.initial) throw Error('Checkpoints require a live processor')
-    integer(frame, 'frame', 0, this.durationFrames)
+    integer(frame, 'frame', 0, this.endless ? Number.MAX_SAFE_INTEGER : this.durationFrames)
     this.sampler.restore(this.parts, this.initial)
-    let cursor = 0,
-      last = 0
-    while (cursor < this.queue.length && this.queue[cursor].frame < frame) {
-      const item = this.queue[cursor++]
-      if (item.frame > last) this.sampler.advance(item.frame - last)
-      this.sampler.dispatch(item.part, item.event, item.trigger)
-      last = item.frame
+    this.cursor = 0
+    for (const stream of this.streams) stream.restore()
+    this.dispatch(0, frame, true)
+    return {
+      frame,
+      cursor: this.cursor,
+      streams: this.streams.map((s) => s.capture()),
+      sampler: this.sampler.capture(this.parts),
     }
-    if (frame > last) this.sampler.advance(frame - last)
-    return { frame, cursor, sampler: this.sampler.capture(this.parts) }
   }
 
   /** Restore prepared state at a discontinuity. Insert histories restart at the new position. */
   restore(point: ReturnType<AudioProcessor['checkpoint']>) {
     this.frame = point.frame
     this.cursor = point.cursor
+    for (let i = 0; i < this.streams.length; i++) this.streams[i].restore(point.streams[i])
     this.sampler.restore(this.parts, point.sampler)
     this.mixer.reset()
   }
@@ -268,6 +293,37 @@ export class AudioProcessor {
     return integer(Math.round(seconds * this.sampleRate), 'frame')
   }
 
+  /** Merge finite MIDI and independent phrase cursors in absolute time for playback and silent seek. */
+  private dispatch(start: number, end: number, silent: boolean) {
+    let pos = start
+    while (true) {
+      const fixed = this.queue[this.cursor]
+      let stream: PatternStream | undefined
+      let tick = fixed?.event.tick ?? Infinity,
+        track = fixed?.track ?? Infinity
+      for (const s of this.streams) {
+        if (s.tick < tick || (s.tick === tick && s.track < track)) {
+          stream = s
+          tick = s.tick
+          track = s.track
+        }
+      }
+      const next = stream?.frame ?? fixed?.frame ?? Infinity
+      const limit = Math.min(next, end)
+      if (limit > pos) {
+        if (silent) this.sampler.advance(limit - pos)
+        else this.sampler.process(pos - start, limit - start)
+        pos = limit
+      }
+      if (next >= end) break
+      if (stream) stream.advance(this.sampler)
+      else {
+        this.sampler.dispatch(fixed.part, fixed.event, fixed.trigger)
+        this.cursor++
+      }
+    }
+  }
+
   /** Replaces the first requested frames of two non-overlapping buffers and advances the clock by that count. */
   process(left: Float32Array, right: Float32Array, frames: number) {
     integer(frames, 'frames', 1, this.blockSize)
@@ -279,16 +335,8 @@ export class AudioProcessor {
     )
       throw RangeError('Expected two separate PCM buffers of sufficient length')
     this.mixer.clear(frames)
-    let offset = 0
     const end = this.frame + frames
-    while (this.cursor < this.queue.length && this.queue[this.cursor].frame < end) {
-      const item = this.queue[this.cursor++],
-        next = item.frame - this.frame
-      if (next > offset) this.sampler.process(offset, next)
-      this.sampler.dispatch(item.part, item.event, item.trigger)
-      offset = next
-    }
-    if (offset < frames) this.sampler.process(offset, frames)
+    this.dispatch(this.frame, end, false)
     for (const clip of this.clips) {
       const { start, sample, strip, gain } = clip
       const a = sample.channels[0],

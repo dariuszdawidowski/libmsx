@@ -9,13 +9,14 @@
   </head>
   <body>
     <header>
-      <strong>libmsx <small>/ 0.5.0</small></strong
+      <strong>libmsx <small>/ 0.6.0</small></strong
       ><span>SESSION MONITOR</span>
     </header>
     <form>
       <select aria-label="Example project" id="example">
         <option value="/examples/Off-Center/off-center.msx">Off Center</option>
         <option value="/examples/dub.msx">Dub mix</option>
+        <option value="/examples/radio.msx">Endless radio</option>
       </select>
       <input aria-label="Project URL" value="/examples/Off-Center/off-center.msx" required />
       <button>Inspect</button>
@@ -38,6 +39,7 @@
         <label>In <input id="in" type="number" step="0.01" min="0" value="0" disabled /></label>
         <label>Out <input id="out" type="number" min="0" step="0.01" disabled /> s</label>
       </div>
+      <p id="phrases" hidden></p>
       <h2>Live pads</h2>
       <div id="pads"></div>
       <div class="controls">

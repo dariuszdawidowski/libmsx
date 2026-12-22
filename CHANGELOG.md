@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.0
+
+- Added optional pattern banks and per-track sequences to project format v1.
+- Added the libmsx/generator entry point, seeded phrase selection, weighted
+  choices, periodic fills and finite Type 1 MIDI export.
+- Merged bounded pattern cursors with the existing live and offline scheduler.
+- Added the Endless radio example and playground phrase display.
+
+## 0.5.1
+
+- Pinned standalone SFZ samples until instrument disposal and released empty
+  key queues on note-off.
+
 ## 0.5.0
 
 - Added gain, panner, low-pass and high-pass filters, limiter, bitcrusher,

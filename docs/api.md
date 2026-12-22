@@ -1,6 +1,6 @@
 # API and ownership
 
-The root exports all data modules. Independent entry points are midi, sfz, wav,
+The root exports all data modules. Independent entry points are generator, midi, sfz, wav,
 samples, resources, effects and project under libmsx/. Platform adapters are available
 from libmsx/node and libmsx/web. Vite builds ESM and tsc emits declarations.
 
@@ -74,7 +74,7 @@ const bytes = WavCodec.encode({ sample: pcm, bitDepth: 24 })
 - MusicEngine and individual renders accept sampleRate (1..384000 Hz, default
   44100), blockSize (1..65536 frames, default 256), polyphony (1..4096 voices,
   default 128) and seed (unsigned 32-bit, default 0). An explicit render seed
-  overrides project seed, then engine seed. Each instrument has its own sequence.
+  overrides the session seed. Generated projects choose their seed as described below. Each instrument has its own sequence.
 - Each render prepares a fresh processor and automatically preloads resources.
   Output is a stereo AudioSample. Use song.render({ file, bitDepth, ...options })
   to write WAV with a writable provider. The default bit depth is 24. An existing
@@ -359,3 +359,63 @@ directories. Use a writable provider. Files are rendered sequentially and
 existing destinations are overwritten. A failed batch may leave earlier
 files on disk. Use a dedicated output directory and keep the project unchanged
 until the promise settles. No project references are rewritten.
+
+## Pattern sequencing
+
+```ts
+import { MusicEngine } from 'libmsx'
+
+const engine = new MusicEngine()
+const song = await engine.load({ file: 'examples/radio.msx', seed: 1994 })
+console.log(song.seed, song.phrase({ track: 'kick', bar: 8 }))
+await song.generate({ bars: 32 }).save({ file: 'take.mid' })
+await song.render({ file: 'take.wav', end: { bar: 33 } })
+await engine.dispose()
+```
+
+Use a new destination for each take. MIDI export materializes a detached
+Type 1 file with tempo and meter on the conductor and one track per project
+instrument in project order. It retains the project PPQ. It excludes WAV
+clips, mixer state and effects. The source SMF and project bindings stay intact.
+Generate accepts 1–1024 bars and an optional seed override. A partial final
+phrase is cut at the requested boundary. Use song.midi to access the original
+clock file. Pattern contents are captured on load. Reopen after editing a source.
+
+Use `await song.play()` as usual. The presence of a generator enables continuous
+playback. There is no separate mode switch. Each layer keeps one play cursor
+and reuses its prepared bank without accumulating the event history. Ordinary
+phrase boundaries preserve DSP and sampler state. Explicit transport loops
+replay the same choices and reset DSP as for finite songs. Stop ends playback.
+A long seek reconstructs controller and voice state from the beginning and can
+take longer on the control thread. After preparation, transport.endless signals
+that transport.duration is the finite preview, not a playback limit. Offline
+rendering and stems use that preview unless an explicit end is supplied.
+Tail seconds extend processing, including subsequent generated notes.
+
+For generated projects, seed precedence is play (before preparation), load,
+project, engine, then a fresh unsigned 32-bit session seed. Read song.seed
+to reproduce a take. The random seed is not saved automatically. Set
+project.seed to persist a choice. Sampling variations and phrase choices are
+independent per track. A fixed seed and identical inputs reproduce the same
+take across live playback, offline processing and exports. Asking for a
+phrase never advances any cursor. The result includes its ID, one-based
+startBar, bars and detached channel events in absolute project ticks.
+
+The standalone selector is independent of audio devices, projects and assets.
+
+```ts
+import { Generator } from 'libmsx/generator'
+
+const layer = new Generator({
+  track: 'kick',
+  seed: 1994,
+  bank: { main: { bars: 2 }, alt: { bars: 2 } },
+  sequence: { patterns: ['main', 'alt'], weights: [4, 1], changeEvery: 4 },
+})
+console.log(layer.pick({ bar: 9 }))
+```
+
+Use extractPattern({ midi, pattern, ppq }) to prepare a relative clip from a
+MidiFile. See [pattern definitions](formats.md#midi-patterns-and-sequences)
+for units, note boundaries and meter limitations. The host chooses compatible
+musical material. This version does not infer chords or transpose phrases.

@@ -1,7 +1,7 @@
 # libmsx
 
 A TypeScript music library for Node.js 22.12+ and modern browsers using ESM.
-Version 0.5.0 edits and sequences MIDI, plays SFZ voices into stereo PCM, mixes audio
+Version 0.6.0 arranges MIDI patterns continuously, edits and sequences MIDI, plays SFZ voices into stereo PCM, mixes audio
 tracks and buses, applies [insert effects](docs/formats.md#insert-effects) and supports live playback and offline WAV export. Offline work requires no audio device.
 
 Project files use the [`.msx` extension](docs/formats.md#toml-project-format-v1) and contain UTF-8 TOML.
@@ -14,6 +14,11 @@ With the optional Off Center assets installed, choose **Dub mix → Inspect → 
 to hear kick-triggered bass compression, filtered snare echoes and an automated
 piano pan. Solo the echo or room bus to hear just that return. The project is
 [examples/dub.msx](examples/dub.msx) and leaves the original mix untouched.
+
+Choose **Endless radio → Inspect → Play** to try [pattern sequencing](docs/api.md#pattern-sequencing).
+The [radio example](examples/radio.msx) uses the same local assets. Each inspection
+chooses a fresh seed. The session displays the current phrases and keeps playing
+past the 16-bar export preview. Stop and Play repeat the same take.
 
 Pad grid defaults to Off. Select 1/8, 1/16 or 1/32 to hear hits on upcoming subdivisions.
 Choose **Render WAV**
@@ -55,6 +60,12 @@ aligned WAVs covering four bars. Use an empty output directory.
 
 ```sh
 node examples/production.mjs examples/Off-Center/off-center.msx ./stems
+```
+
+To export a reproducible 32-bar MIDI arrangement with seed 1994, run
+
+```sh
+node examples/generate.mjs examples/radio.msx take.mid 32 1994
 ```
 
 Create MIDI without any external resources:

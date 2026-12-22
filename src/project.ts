@@ -1,3 +1,4 @@
+import { validateSequence, type Pattern, type Sequence } from './generator.js'
 import { routing } from './routing.js'
 import { validateEffect, type EffectSettings } from './effects.js'
 import { checkPanLaw, type PanLaw } from './pan.js'
@@ -67,7 +68,11 @@ export interface ProjectData {
     copyright?: string
     seed?: number
     midi?: string
+    /** Length of the default offline preview for generated projects. Defaults to 16 bars. */
+    bars?: number
   }
+  pattern?: Record<string, Pattern>
+  generator?: Record<string, Sequence>
   master?: Omit<MixerSettings, 'bus' | 'solo' | 'send'> & { panLaw?: PanLaw }
   track: Record<string, Track>
   bus?: Record<string, MixerSettings>
@@ -102,7 +107,17 @@ function validate(data: unknown, file: string) {
     if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max || (int && !Number.isSafeInteger(v)))
       fail(key, 'expected ' + (int ? 'integer ' : '') + min + '..' + max)
   }
-  const root = table(data, 'root', ['mimetype', 'format', 'version', 'project', 'track', 'master', 'bus'])
+  const root = table(data, 'root', [
+    'mimetype',
+    'format',
+    'version',
+    'project',
+    'track',
+    'master',
+    'bus',
+    'pattern',
+    'generator',
+  ])
   if ('mimetype' in root && root.mimetype !== projectMimeType) fail('mimetype', 'expected ' + projectMimeType)
   if ('format' in root && root.format !== 'libmsx') fail('format', 'expected "libmsx"')
   if (root.version !== 1) fail('version', 'expected 1')
@@ -115,9 +130,11 @@ function validate(data: unknown, file: string) {
     'copyright',
     'midi',
     'seed',
+    'bars',
   ])
   for (const [k, v] of Object.entries(project))
     if (k === 'seed') num(v, 'project.seed', 0, 4294967295)
+    else if (k === 'bars') num(v, 'project.bars', 1, 1024)
     else str(v, 'project.' + k)
   const tracks = table(root.track, 'track'),
     buses = table(root.bus ?? {}, 'bus')
@@ -215,6 +232,27 @@ function validate(data: unknown, file: string) {
       num(t.midi, key + '.midi', 0, 65534)
       if ('channel' in t) num(t.channel, key + '.channel', 0, 15)
     }
+  }
+  const bank = table(root.pattern ?? {}, 'pattern')
+  const layers = table(root.generator ?? {}, 'generator')
+  if ((Object.keys(bank).length || Object.keys(layers).length) && !project.midi)
+    fail('pattern', 'requires project.midi')
+  if ('bars' in project && !Object.keys(layers).length) fail('project.bars', 'requires a generator')
+  for (const [id, value] of Object.entries(bank)) {
+    const key = 'pattern.' + id
+    if (!/^[a-zA-Z][\w-]*$/.test(id)) fail(key, 'invalid pattern ID')
+    const pattern = table(value, key, ['midi', 'track', 'startBar', 'bars'])
+    if ('midi' in pattern) str(pattern.midi, key + '.midi')
+    num(pattern.track, key + '.track', 0, 65534)
+    if ('startBar' in pattern) num(pattern.startBar, key + '.startBar', 1, 1000000)
+    num(pattern.bars, key + '.bars', 1, 1024)
+  }
+  for (const [id, value] of Object.entries(layers)) {
+    const key = 'generator.' + id
+    if (!Object.hasOwn(tracks, id) || !('instrument' in (tracks[id] as Table)))
+      fail(key, 'requires an instrument track')
+    const seq = table(value, key, ['patterns', 'weights', 'changeEvery', 'fill', 'fillEvery'])
+    validateSequence(seq as unknown as Sequence, bank as Record<string, Pattern>, file + ': ' + key)
   }
   routing(data as ProjectData, file)
 }

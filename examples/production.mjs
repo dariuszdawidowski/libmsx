@@ -1,7 +1,7 @@
 import { MusicEngine } from 'libmsx'
 
 const [, , file, directory] = process.argv
-if (!file || !directory) throw Error('Usage: node examples/production.mjs off-center.toml output-directory')
+if (!file || !directory) throw Error('Usage: node examples/production.mjs off-center.msx output-directory')
 
 const engine = new MusicEngine()
 try {

@@ -2,11 +2,11 @@
 
 ## TOML project format v1
 
-UTF-8 TOML. MIDI owns notes, tempo and meter. SFZ owns sample mapping.
+The `.msx` project file contains UTF-8 TOML. MIDI owns notes, tempo and meter. SFZ owns sample mapping.
 The project binds tracks and stores mix settings.
 
 ```toml
-format = "libmsx"
+mimetype = "application/msx+toml"
 version = 1
 
 [project]
@@ -34,8 +34,10 @@ gain = -3.0
 Required tables are project and track. An empty track table is valid. Project
 metadata fields title, artist, album, genre, description and copyright are optional
 nonempty strings. Optional seed is an unsigned 32-bit integer used for region selection.
-Writers always emit `format = "libmsx"` before `version = 1`. Readers accept
-earlier v1 files without the marker and reject other format names.
+Writers always emit `mimetype = "application/msx+toml"` before `version = 1`. Readers accept
+earlier v1 files with `format = "libmsx"` or no marker. Unknown marker values
+are rejected. The media type and the `+toml` suffix are project conventions
+without IANA registration. The header does not configure HTTP responses.
 Only version 1 is accepted. Unknown fields, including quantization, fail
 validation. Saving preserves data semantics, not comments or original formatting.
 

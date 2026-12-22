@@ -174,7 +174,9 @@ it('retains the effective SFZ settings after regeneration', () => {
 it('identifies libmsx projects and upgrades unmarked v1 headers on save', () => {
   const text = 'version = 1\n[project]\n[track]'
   const saved = ProjectDocument.parse({ text }).stringify()
-  expect(saved.startsWith('format = "libmsx"\nversion = 1\n')).toBe(true)
-  expect(ProjectDocument.parse({ text: saved }).data.format).toBe('libmsx')
+  expect(saved.startsWith('mimetype = "application/msx+toml"\nversion = 1\n')).toBe(true)
+  expect(ProjectDocument.parse({ text: saved }).data.mimetype).toBe('application/msx+toml')
+  expect(ProjectDocument.parse({ text: 'format = "libmsx"\n' + text }).stringify()).toBe(saved)
+  expect(() => ProjectDocument.parse({ text: 'mimetype = "application/json"\n' + text })).toThrow(/mimetype/)
   expect(() => ProjectDocument.parse({ text: 'format = "other"\n' + text })).toThrow(/format/)
 })

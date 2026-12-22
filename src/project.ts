@@ -5,6 +5,9 @@ import { parse, stringify } from 'smol-toml'
 import { read, write, type FileOptions } from './resources.js'
 import type { TimePosition } from './time.js'
 
+/** Project-specific media type identifier for UTF-8 TOML documents. */
+export const projectMimeType = 'application/msx+toml'
+
 /** Serializable strip controls. Default gain and balance are neutral and no inserts are enabled by default. */
 export interface MixerSettings {
   /** Inserts in signal order, before strip gain and balance. */
@@ -41,6 +44,8 @@ export type Track = MixerSettings &
 
 /** Version 1 TOML data. Relative resources resolve against the document that refers to them. */
 export interface ProjectData {
+  mimetype?: typeof projectMimeType
+  /** @deprecated Accepted for older v1 inputs only. */
   format?: 'libmsx'
   version: 1
   project: {
@@ -87,7 +92,8 @@ function validate(data: unknown, file: string) {
     if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max || (int && !Number.isSafeInteger(v)))
       fail(key, 'expected ' + (int ? 'integer ' : '') + min + '..' + max)
   }
-  const root = table(data, 'root', ['format', 'version', 'project', 'track', 'master', 'bus'])
+  const root = table(data, 'root', ['mimetype', 'format', 'version', 'project', 'track', 'master', 'bus'])
+  if ('mimetype' in root && root.mimetype !== projectMimeType) fail('mimetype', 'expected ' + projectMimeType)
   if ('format' in root && root.format !== 'libmsx') fail('format', 'expected "libmsx"')
   if (root.version !== 1) fail('version', 'expected 1')
   const project = table(root.project, 'project', [
@@ -186,7 +192,8 @@ export class ProjectDocument {
     readonly file = '<project>',
   ) {
     validate(data, file)
-    this.data = { format: 'libmsx', ...data }
+    const { format, ...body } = data
+    this.data = { mimetype: projectMimeType, ...body }
   }
 
   /** Reads UTF-8 TOML text and validates project fields without accessing referenced files. */
@@ -213,8 +220,8 @@ export class ProjectDocument {
   /** Revalidates and serializes the current data. Source comments and layout are discarded. */
   stringify() {
     validate(this.data, this.file)
-    const { format = 'libmsx', version, ...body } = this.data
-    return stringify({ format, version, ...body })
+    const { format, mimetype = projectMimeType, version, ...body } = this.data
+    return stringify({ mimetype, version, ...body })
   }
 
   /** Exports TOML only. Relative references are written as stored, without rebasing. */

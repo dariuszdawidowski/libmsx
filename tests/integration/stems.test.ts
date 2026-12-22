@@ -7,7 +7,7 @@ it('writes aligned tracks and groups with explicit shared DSP and safe paths', a
   const pulse = new AudioSample([Float32Array.of(0.25, 0.125)], 8000)
   await pulse.save({ provider, file: 'a.wav', bitDepth: '32f' })
   const song = await engine.create({
-    file: 'song.toml',
+    file: 'song.msx',
     data: {
       version: 1,
       project: {},

@@ -11,7 +11,7 @@ it('saves project copies, resolves shared assets, holds resources and disposes',
   await provider.write('bank/kit.sfz', new TextEncoder().encode('<region> key=36 sample=../s.wav'))
   const midi = new MidiFile({ bpm: 87 })
   const song = await engine.create({
-    file: 'music/test.toml',
+    file: 'music/test.msx',
     midi,
     data: {
       version: 1,
@@ -24,12 +24,12 @@ it('saves project copies, resolves shared assets, holds resources and disposes',
   })
   await song.save()
   const copy = await ProjectDocument.load({
-    file: 'music/test.toml',
+    file: 'music/test.msx',
     provider,
   })
   expect(copy.data).toEqual(song.document.data)
-  await song.saveAs({ file: 'remix/v2.toml' })
-  const other = await engine.load({ file: 'remix/v2.toml' })
+  await song.saveAs({ file: 'remix/v2.msx' })
+  const other = await engine.load({ file: 'remix/v2.msx' })
   expect(other.files).toEqual(song.files)
   expect(other.midi?.ppq).toBe(960)
   await Promise.all([song.preload(), song.preload(), other.preload()])
@@ -41,7 +41,7 @@ it('saves project copies, resolves shared assets, holds resources and disposes',
   engine.samples.releaseUnused()
   expect(engine.samples.stats().cachedSamples).toBe(0)
   await engine.dispose()
-  await expect(engine.load({ file: 'music/test.toml' })).rejects.toThrow(/disposed/)
+  await expect(engine.load({ file: 'music/test.msx' })).rejects.toThrow(/disposed/)
 })
 
 it('decodes once, retries failures and reloads changed samples', async () => {
@@ -67,8 +67,8 @@ it('reports references at the file containing the error', async () => {
     version: 1,
     project: { midi: 'bad.mid' },
     track: { a: { midi: 0, instrument: 'kit.sfz' } },
-  }).save({ file: 'bad.toml', provider })
-  const report = await engine.validate({ file: 'bad.toml' })
+  }).save({ file: 'bad.msx', provider })
+  const report = await engine.validate({ file: 'bad.msx' })
   expect(report.valid).toBe(false)
   expect(report.errors.map((e) => e.parameter)).toEqual(['project.midi', 'line 1 sample'])
   expect(report.errors[1].file).toMatch(/kit.sfz/)
@@ -82,11 +82,25 @@ it('does not rewrite unchanged MIDI during a metadata save', async () => {
     version: 1,
     project: { midi: 'a.mid' },
     track: {},
-  }).save({ file: 'a.toml', provider })
-  const song = await engine.load({ file: 'a.toml' })
+  }).save({ file: 'a.msx', provider })
+  const song = await engine.load({ file: 'a.msx' })
   const spy = vi.spyOn(provider, 'write')
   song.document.data.project.title = 'New title'
   await song.save()
   expect(spy).toHaveBeenCalledTimes(1)
-  expect(spy.mock.calls[0][0]).toMatch(/a.toml/)
+  expect(spy.mock.calls[0][0]).toMatch(/a.msx/)
+})
+
+it('migrates a legacy TOML project to an MSX copy without changing the source or version', async () => {
+  const provider = new MemoryProvider()
+  const engine = new MusicEngine({ provider })
+  const original = 'format = "libmsx"\nversion = 1\n[project]\n[track]'
+  await provider.write('legacy.toml', new TextEncoder().encode(original))
+  const song = await engine.load({ file: 'legacy.toml' })
+  await expect(song.saveAs({ file: 'copy.toml' })).rejects.toThrow(/\.msx/)
+  await song.saveAs({ file: 'copy.msx' })
+  const text = new TextDecoder()
+  expect(text.decode(await provider.read('legacy.toml'))).toBe(original)
+  expect(text.decode(await provider.read('copy.msx'))).toMatch(/^mimetype = "application\/msx\+toml"\nversion = 1\n/)
+  await engine.dispose()
 })

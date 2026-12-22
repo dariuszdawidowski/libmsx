@@ -2,6 +2,7 @@
 
 ## 0.4.0
 
+- Adopted `.msx` and `mimetype = "application/msx+toml"` for project format v1. Older TOML projects remain readable.
 - Added range-based note editing, transpose, shift, partial quantization,
   swing, seeded humanization and reusable timing grooves.
 - Added optional grid scheduling for live percussion and a playground grid selector.

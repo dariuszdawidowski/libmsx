@@ -35,7 +35,7 @@ try {
     const waveform = Float32Array.from({ length: 4410 }, (_, i) => 0.3 * Math.sin((i * Math.PI) / 50))
     await new AudioSample([waveform], 44100).save({ file: 'tone.wav', provider })
     const song = await engine.create({
-      file: 'tone.toml',
+      file: 'tone.msx',
       data: { version: 1, project: {}, track: { tone: { audio: 'tone.wav' } } },
     })
     song.loop()
@@ -67,7 +67,7 @@ try {
   }
   await page.evaluate(() => window.closeTest())
   console.log('Built package produces non-silent AudioWorklet output')
-  if (existsSync('examples/Off-Center/off-center.toml')) {
+  if (existsSync('examples/Off-Center/off-center.msx')) {
     await page.click('form button')
     await page.waitForFunction(
       () =>

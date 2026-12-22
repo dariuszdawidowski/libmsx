@@ -354,7 +354,7 @@ export class Song {
     this.check()
     const provider = this.provider,
       destination = provider.resolve(file)
-    if (!/\.toml$/i.test(destination)) throw Error('Expected .toml destination')
+    if (!/\.msx$/i.test(destination)) throw Error('Expected .msx destination')
     const data = structuredClone(this.document.data)
 
     const rebase = (path: string) => {
@@ -365,7 +365,7 @@ export class Song {
       if (t.instrument !== undefined) t.instrument = rebase(t.instrument)
       else t.audio = rebase(t.audio)
     }
-    const target = destination.replace(/\.toml$/i, '.mid')
+    const target = destination.replace(/\.msx$/i, '.mid')
     if ((await provider.exists(destination)) || (this.midi && (await provider.exists(target))))
       throw Error('Destination already exists: ' + destination)
     if (this.midi) data.project.midi = provider.relative?.(target, destination) ?? target

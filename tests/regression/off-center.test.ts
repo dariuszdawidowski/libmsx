@@ -22,7 +22,7 @@ describe.skipIf(!existsSync(root + 'Off-Center-SFZ.mid'))('Off Center', () => {
 
   it('maps percussion variants and decodes all original samples', async () => {
     const engine = new MusicEngine(),
-      song = await engine.load({ file: root + 'off-center.toml' })
+      song = await engine.load({ file: root + 'off-center.msx' })
     expect(song.files).toHaveLength(88)
     expect([...song.instruments.values()].flatMap((i) => i.regions)).toHaveLength(89)
     const drums = (await SfzDocument.load({ file: root + 'Instruments/Drums-All.sfz' })).compile()
@@ -53,7 +53,7 @@ describe.skipIf(!existsSync(root + 'Off-Center-SFZ.mid'))('Off Center', () => {
   it('renders a complete mix independently of block boundaries', async () => {
     const engine = new MusicEngine()
     try {
-      const song = await engine.load({ file: root + 'off-center.toml' })
+      const song = await engine.load({ file: root + 'off-center.msx' })
       const mix = await song.renderToBuffer({ blockSize: 257 })
       expect(mix.frameCount).toBe(4954406)
       const other = await song.renderToBuffer({ blockSize: 1024 })

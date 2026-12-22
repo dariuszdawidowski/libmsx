@@ -10,7 +10,7 @@ try {
   pulse[0] = 0.5
   await new AudioSample([pulse], 48000).save({ file: 'pulse.wav', provider })
   const song = await engine.create({
-    file: 'pulse.toml',
+    file: 'pulse.msx',
     data: { version: 1, project: {}, track: { pulse: { audio: 'pulse.wav' } } },
   })
   const timeout = AbortSignal.timeout(10000)

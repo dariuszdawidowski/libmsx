@@ -91,7 +91,7 @@ async function setup() {
     ],
   })
   const song = await engine.create({
-    file: 'test.toml',
+    file: 'test.msx',
     midi,
     data: {
       version: 1,

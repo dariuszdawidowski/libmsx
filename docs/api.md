@@ -6,6 +6,10 @@ from libmsx/node and libmsx/web. Vite builds ESM and tsc emits declarations.
 
 ## Project lifecycle
 
+Use `.msx` for new projects. Legacy `.toml` projects still load. Saving in
+place updates the header and retains the original path. Use saveAs with
+a new basename to migrate a project without overwriting an existing MIDI file.
+
 - `new MusicEngine({ provider })` accepts an optional ResourceProvider. Defaults
   are filesystem in Node and read-only fetch in a browser. Web servers must
   support asset URLs and CORS as applicable. Resource checks use HEAD, falling
@@ -24,7 +28,7 @@ from libmsx/node and libmsx/web. Vite builds ESM and tsc emits declarations.
 - `await song.save()` writes the current TOML and changed MIDI, potentially
   overwriting the referenced MIDI. It never writes SFZ or WAV. Use saveAs
   before editing shared MIDI. Multi-file saves are not transactional.
-- `await song.saveAs({ file: 'mix.toml' })` writes a new TOML and adjacent MIDI,
+- `await song.saveAs({ file: 'mix.msx' })` requires a `.msx` destination and writes an adjacent MIDI file when present. It
   rejects existing destinations and switches the active project. The parent
   directory must exist. Shared WAV and SFZ references are rebased.
 - `song.document.save({ file })` exports TOML only with the original path strings.
@@ -175,7 +179,7 @@ engine is closed by `engine.dispose()`.
 import { MusicEngine } from 'libmsx'
 
 const engine = new MusicEngine({ latency: 'interactive', polyphony: 128 })
-const song = await engine.load({ file: '/music/off-center.toml' })
+const song = await engine.load({ file: '/music/off-center.msx' })
 const unsubscribe = song.transport.on((event) => {
   if (event === 'error') console.error(song.transport.error)
 })

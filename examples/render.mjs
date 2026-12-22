@@ -2,7 +2,7 @@ import { MusicEngine } from 'libmsx'
 
 const [, , file, output] = process.argv
 if (!file || !output) {
-  throw Error('Usage: node examples/render.mjs project.toml mix.wav')
+  throw Error('Usage: node examples/render.mjs project.msx mix.wav')
 }
 const engine = new MusicEngine({ sampleRate: 44100, polyphony: 128 })
 try {

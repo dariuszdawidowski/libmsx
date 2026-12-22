@@ -39,7 +39,7 @@ async function setup(sfz: string, events: Event[], values = [1, 1, 1, 1, 1, 1, 1
     tracks: [new MidiTrack([...events, { type: 'endOfTrack', tick: 40 }])],
   })
   const song = await engine.create({
-    file: 'song.toml',
+    file: 'song.msx',
     midi,
     data: {
       version: 1,
@@ -157,7 +157,7 @@ it('positions stereo audio without a MIDI grid and respects solo and track selec
     bitDepth: '32f',
   })
   const song = await engine.create({
-    file: 's.toml',
+    file: 's.msx',
     data: {
       version: 1,
       project: {},
@@ -200,7 +200,7 @@ it('prevents a muted bus or excluded track stealing from an audible part', async
     tracks: [new MidiTrack([on(0), off(4)]), new MidiTrack([on(1), off(4)])],
   })
   const song = await engine.create({
-    file: 'song.toml',
+    file: 'song.msx',
     midi,
     data: {
       version: 1,
@@ -242,7 +242,7 @@ it('resolves render, project and engine pan laws in order, leaving stereo unchan
       bitDepth: '32f',
     })
   const song = await engine.create({
-    file: 'p.toml',
+    file: 'p.msx',
     data: {
       version: 1,
       project: {},
@@ -255,15 +255,15 @@ it('resolves render, project and engine pan laws in order, leaving stereo unchan
   expect((await song.renderToBuffer()).channels[0][0]).toBeCloseTo(10 ** (-6 / 20))
   song.master.panLaw = 0
   await song.save()
-  const copy = await engine.load({ file: 'p.toml' })
+  const copy = await engine.load({ file: 'p.msx' })
   const pcm = await copy.renderToBuffer()
   expect([...pcm.channels[0]]).toEqual([1, 1])
   expect([...pcm.channels[1]]).toEqual([1, 0.25])
   const override = await copy.renderToBuffer({ panLaw: -3 })
   expect(override.channels[0][0]).toBeCloseTo(Math.SQRT1_2)
   expect(override.channels[1][1]).toBe(0.25)
-  await provider.write('bad.toml', new TextEncoder().encode('version=1\n[project]\n[track]\n[master]\npanLaw=-9'))
-  await expect(engine.load({ file: 'bad.toml' })).rejects.toThrow(/master.panLaw/)
+  await provider.write('bad.msx', new TextEncoder().encode('version=1\n[project]\n[track]\n[master]\npanLaw=-9'))
+  await expect(engine.load({ file: 'bad.msx' })).rejects.toThrow(/master.panLaw/)
   await engine.dispose()
 })
 

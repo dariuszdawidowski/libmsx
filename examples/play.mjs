@@ -1,7 +1,7 @@
 import { MusicEngine } from 'libmsx'
 
 const file = process.argv[2]
-if (!file) throw Error('Usage: node examples/play.mjs project.toml')
+if (!file) throw Error('Usage: node examples/play.mjs project.msx')
 
 const engine = new MusicEngine({ latency: 'interactive' })
 try {

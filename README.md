@@ -4,6 +4,8 @@ A TypeScript music library for Node.js 22.12+ and modern browsers using ESM.
 Version 0.4.0 edits and sequences MIDI, plays SFZ voices into stereo PCM, mixes audio
 tracks and buses, applies [insert effects](docs/formats.md#insert-effects) and supports live playback and offline WAV export. Offline work requires no audio device.
 
+Project files use the [`.msx` extension](docs/formats.md#toml-project-format-v1) and contain UTF-8 TOML.
+
 ## Quick start
 
 From a checkout, run `npm ci` and `npm run build`. Use `npm run dev` for the
@@ -20,7 +22,7 @@ import { MusicEngine } from 'libmsx'
 
 const engine = new MusicEngine()
 try {
-    const song = await engine.load({ file: './examples/Off-Center/off-center.toml' })
+    const song = await engine.load({ file: './examples/Off-Center/off-center.msx' })
     console.log(song.title, song.midi?.ppq, song.tracks)
     await song.render({ file: "mix.wav", sampleRate: 44100, bitDepth: 24 })
     console.log(engine.samples.stats())
@@ -33,13 +35,13 @@ The example uses a writable Node provider. For the browser, use
 `song.renderToBuffer()` and `WavCodec.encode({ sample })`. See [live playback](docs/api.md#live-playback) and [offline rendering](docs/api.md#offline-rendering).
 
 For live Node output, install the optional peer with `npm install node-web-audio-api`
-and run `node examples/play.mjs examples/Off-Center/off-center.toml` after building.
+and run `node examples/play.mjs examples/Off-Center/off-center.msx` after building.
 Press Ctrl+C to stop.
 
 To render from the repository after building:
 
 ```sh
-node examples/render.mjs examples/Off-Center/off-center.toml mix.wav
+node examples/render.mjs examples/Off-Center/off-center.msx mix.wav
 ```
 
 To try [MIDI editing](docs/api.md#midi-editing) and [stem export](docs/api.md#stem-export),
@@ -47,7 +49,7 @@ run this example after building. It edits a copy in memory and writes three
 aligned WAVs covering four bars. Use an empty output directory.
 
 ```sh
-node examples/production.mjs examples/Off-Center/off-center.toml ./stems
+node examples/production.mjs examples/Off-Center/off-center.msx ./stems
 ```
 
 Create MIDI without any external resources:
@@ -81,7 +83,7 @@ MIT. See LICENSE. Source recordings and instrument banks are not distributed.
 ## DSP benchmark
 
 Run `npm run benchmark` with the local Off Center session, or
-`npm run benchmark -- path/to/project.toml` with your own project.
+`npm run benchmark -- path/to/project.msx` with your own project.
 The benchmark removes project inserts in memory and compares the same section
 with a fixed five-effect master chain on and off. It measures three passes per
 mode at 48 kHz and 128 frames per call, warming up for up to 20 seconds of

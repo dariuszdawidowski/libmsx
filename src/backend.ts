@@ -73,7 +73,15 @@ export class WebAudioBackend implements AudioBackend {
   private closed = false
 
   /** The silent sink is for headless Node tests. The default follows device routing. */
-  constructor(private options: { latency?: PlaybackOptions['latency']; sampleRate?: number; silent?: boolean } = {}) {}
+  constructor(
+    private options: {
+      latency?: PlaybackOptions['latency']
+      sampleRate?: number
+      silent?: boolean
+      /** Optional host routing hook. Return an audio node belonging to this context. */
+      destination?: (context: unknown) => unknown
+    } = {},
+  ) {}
 
   /** Call from a user gesture on the web so resume runs before the first asynchronous load. */
   async open() {
@@ -151,7 +159,7 @@ export class WebAudioBackend implements AudioBackend {
             resolve()
           } else report(data)
         }
-        node.connect(context.destination)
+        node.connect(this.options.destination?.(context) ?? context.destination)
       })
     } catch (error) {
       close()
@@ -159,7 +167,10 @@ export class WebAudioBackend implements AudioBackend {
     }
     return {
       send(command, revision) {
-        if (command.type === 'resume' && (context.state === 'suspended' || context.state === 'interrupted'))
+        if (
+          (command.type === 'resume' || command.type === 'play') &&
+          (context.state === 'suspended' || context.state === 'interrupted')
+        )
           void context.resume().catch(onError)
         node.port.postMessage({ command, revision })
       },

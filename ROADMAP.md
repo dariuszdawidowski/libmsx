@@ -11,7 +11,7 @@
 - 0.7 (implemented) — generative arrangement rules, note probabilities and expressive variations.
 - 0.8 (implemented) — harmony, scales, chord progressions and compatibility constraints.
 - 0.9 (implemented) — adaptive intensity, synchronized transitions and a mobile browser DSP check. Physical device validation remains open.
-- 1.0 — public API stabilization and npm release.
+- 1.0 (in progress) — explicit public exports, typed consumer checks, standalone example and npm release packaging.
 
 Game assets, genre-specific choices and gameplay triggers belong to the host application.
 Recording and sample slicing are outside this roadmap.

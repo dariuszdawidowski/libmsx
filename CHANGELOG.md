@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0 (unreleased)
+
+- Stabilized all 11 ESM entry points and added explicit engine, project creation,
+  validation, WAV render and phrase types. The project schema remains version 1.
+- MusicEngine.create accepts a session seed. Explicit seeds now also apply to
+  ordinary MIDI sessions. Invalid creation options reject the returned promise.
+- Included a standalone four-bar drum project generator and release checks for
+  strict NodeNext and Bundler consumers, Vite, offline audio and package contents.
+- Retained the 0.9 runtime exports. Node live playback still uses an optional peer.
+
 ## 0.9.0
 
 - Added Song.adapt and Song.clearCues, group section overrides and intensity

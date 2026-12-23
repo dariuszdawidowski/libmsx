@@ -1,13 +1,14 @@
 {
   "name": "libmsx",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "type": "module",
   "license": "MIT",
   "files": [
     "dist",
     "docs",
     "CHANGELOG.md",
-    "ROADMAP.md"
+    "ROADMAP.md",
+    "examples/first-beat.mjs"
   ],
   "sideEffects": false,
   "dependencies": {
@@ -86,7 +87,10 @@
     "prepack": "npm run build",
     "test:browser": "npm run build && node tests/browser.mjs",
     "benchmark": "npm run build && node examples/benchmark.mjs",
-    "test:node-audio": "npm run build && node tests/node-audio.mjs"
+    "test:node-audio": "npm run build && node tests/node-audio.mjs",
+    "test:package": "npm run build && node tests/package.mjs",
+    "check": "npm run typecheck && npm test && npm run test:package && node tests/node-audio.mjs",
+    "prepublishOnly": "npm run check"
   },
   "peerDependencies": {
     "node-web-audio-api": "^2.3.0"
@@ -95,5 +99,18 @@
     "node-web-audio-api": {
       "optional": true
     }
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dariuszdawidowski/libmsx.git"
+  },
+  "keywords": [
+    "midi",
+    "sfz",
+    "wav",
+    "sampler",
+    "sequencer",
+    "audio-worklet",
+    "generative-music"
+  ]
 }

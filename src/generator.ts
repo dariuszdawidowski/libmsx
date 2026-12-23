@@ -42,6 +42,17 @@ export interface Sequence {
   fillEvery?: number
 }
 
+/** A detached performance. Generator ticks are phrase-relative and Song ticks are absolute. */
+export interface Phrase {
+  id: string
+  startBar: number
+  bars: number
+  mode: PhraseMode
+  events: Event[]
+  /** Symbol at the inspected bar, absent for scale-only and unguided phrases. */
+  chord: string | undefined
+}
+
 /** Prepared relative events and FIFO note IDs. No audio resources are needed for sequencing. */
 export interface Clip {
   harmony?: HarmonyPlan
@@ -292,7 +303,7 @@ export class Generator {
   }
 
   /** Return detached, phrase-relative MIDI events for the requested bar, including performance variations. */
-  perform({ bar, bank, ppq }: { bar: number; bank: Record<string, Clip>; ppq: number }) {
+  perform({ bar, bank, ppq }: { bar: number; bank: Record<string, Clip>; ppq: number }): Phrase {
     integer(ppq, 'ppq', 1, 32767)
     const id = this.pick({ bar })
     if (!Object.hasOwn(bank, id) || bank[id].bars !== this.bars) throw Error('Missing or incompatible clip ' + id)

@@ -4,6 +4,37 @@ The root exports all data modules. Independent entry points are generator, midi,
 samples, resources, effects and project under libmsx/. Platform adapters are available
 from libmsx/node and libmsx/web. Vite builds ESM and tsc emits declarations.
 
+## Version 1 public API (draft)
+
+Import through the package names below. Internal dist files, generated chunks,
+private fields and processor checkpoints are implementation details. The
+project format retains version 1 independently of npm release numbers.
+The package is ESM only. Use NodeNext resolution in Node projects or Bundler
+resolution with Vite. Public declarations do not require browser globals.
+
+| Import | Main exports |
+| --- | --- |
+| `libmsx` | MusicEngine, Song, Instrument, AudioProcessor, Transport, WebAudioBackend and data modules |
+| `libmsx/midi` | MidiFile, MidiTrack, TempoMap |
+| `libmsx/sfz` | SfzDocument and instrument types |
+| `libmsx/wav` | AudioSample, WavCodec |
+| `libmsx/samples` | SampleManager, AudioSample |
+| `libmsx/project` | ProjectDocument, projectMimeType, mix |
+| `libmsx/generator` | Generator, extractPattern, compileHarmony, pitches |
+| `libmsx/effects` | createEffect, validateEffect |
+| `libmsx/resources` | MemoryProvider, resources, read, write |
+| `libmsx/node` | NodeProvider for filesystem access |
+| `libmsx/web` | WebProvider for read-only URL access |
+
+Use `import type` for EngineOptions, LoadOptions, CreateOptions, ValidationResult,
+WavRenderOptions and Phrase. A Phrase has a one-based startBar, a length in
+bars, a pattern id, a mode, an optional chord value and detached MIDI events.
+Generator.perform uses local ticks. Song.phrase uses absolute ticks.
+Construction via MusicEngine.load or MusicEngine.create is preferred for songs.
+Both accept an optional unsigned 32-bit seed overriding the project for this
+session without modifying the saved seed. Asynchronous creation errors reject
+the returned promise, including a missing destination for supplied MIDI.
+
 ## Project lifecycle
 
 Use `.msx` for new projects. Legacy `.toml` projects still load. Saving in
@@ -197,6 +228,10 @@ See [routing](formats.md#sends-and-sidechains) and [automation](formats.md#autom
 ## Live playback
 
 The default WebAudioBackend opens one shared context per engine on first use.
+An optional `destination(context)` callback can return a host audio node from
+that context. The host connects it to the desired output and manages its lifetime.
+The default is the context destination. Narrow the unknown context to the
+platform audio type before using its methods.
 Browsers need a secure context (HTTPS or localhost), AudioWorklet and permission
 to load the embedded worklet from a Blob URL under the host's content security
 policy. For Node playback, install the optional peer `node-web-audio-api@^2.3.0`.

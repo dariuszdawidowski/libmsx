@@ -1,5 +1,14 @@
 import { Performance } from './variation.js'
-import { Generator, checkMeter, extractPattern, phrase, type Clip, type Cue, type Sequence } from './generator.js'
+import {
+  Generator,
+  checkMeter,
+  extractPattern,
+  phrase,
+  type Clip,
+  type Phrase,
+  type Cue,
+  type Sequence,
+} from './generator.js'
 import { integer } from './time.js'
 import { WebAudioBackend, type PlaybackOptions, type AudioBackend } from './backend.js'
 import { Transport, type LoopRange, type Key } from './transport.js'
@@ -36,6 +45,25 @@ export type StemOptions = RenderOptions &
 
 type Load = { file: string }
 
+/** Engine-wide defaults. A provider and backend are selected lazily when omitted. */
+export type EngineOptions = AudioOptions & PlaybackOptions & { provider?: ResourceProvider }
+
+/** A project location and optional session seed overriding the project seed. */
+export type LoadOptions = Load & { seed?: number }
+
+/** Bind an in-memory project to its future save location without writing files. */
+export type CreateOptions = Load & { data: ProjectData; midi?: MidiFile; seed?: number }
+
+/** File destination and PCM settings for Song.render. */
+export type WavRenderOptions = RenderOptions & Encoding & Load
+
+/** Diagnostics returned by MusicEngine.validate before decoding the sample bank. */
+export interface ValidationResult {
+  valid: boolean
+  errors: Diagnostic[]
+  warnings: string[]
+}
+
 /** A loaded arrangement with editable settings and shared sample references owned by its engine. */
 export class Song {
   /** UI clock and controls for this arrangement. No device opens until prepare or play. */
@@ -64,7 +92,7 @@ export class Song {
     private bank: Record<string, Clip> = {},
     seed?: number,
   ) {
-    if (Object.keys(document.data.generator ?? {}).length) {
+    if (seed !== undefined || Object.keys(document.data.generator ?? {}).length) {
       this.sessionSeed = integer(
         seed ?? document.data.project.seed ?? defaults.seed ?? Math.floor(Math.random() * 4294967296),
         'seed',
@@ -240,7 +268,7 @@ export class Song {
   }
 
   /** Inspect a generated phrase at a one-based bar without moving the audio clock. Event ticks are absolute. */
-  phrase({ track, bar }: { track: string; bar: number }) {
+  phrase({ track, bar }: { track: string; bar: number }): Phrase {
     this.check()
     const sequences = this.arrangement().generator
     if (!this.midi || !sequences || !Object.hasOwn(sequences, track)) throw Error('Unknown generator ' + track)
@@ -399,7 +427,7 @@ export class Song {
   }
 
   /** Writes a stereo WAV through the project provider, overwriting the destination. Defaults to 24-bit PCM. */
-  async render({ file, bitDepth = 24, ...options }: RenderOptions & Encoding & Load) {
+  async render({ file, bitDepth = 24, ...options }: WavRenderOptions) {
     const pcm = await this.renderToBuffer(options)
     await pcm.save({ file, provider: this.provider, bitDepth })
   }
@@ -537,13 +565,7 @@ export class MusicEngine {
   private instruments = new Set<Instrument>()
 
   /** Selects the platform provider and validates audio defaults without opening an audio device. */
-  constructor({
-    provider,
-    backend,
-    latency,
-    calibration,
-    ...options
-  }: { provider?: ResourceProvider } & AudioOptions & PlaybackOptions = {}) {
+  constructor({ provider, backend, latency, calibration, ...options }: EngineOptions = {}) {
     this.playback = {
       backend: backend ?? new WebAudioBackend({ sampleRate: options.sampleRate, latency }),
       calibration,
@@ -658,7 +680,7 @@ export class MusicEngine {
   }
 
   /** Checks project references and WAV existence without decoding audio. Returns errors and SFZ warnings. */
-  async validate(options: Load) {
+  async validate(options: Load): Promise<ValidationResult> {
     try {
       const { errors, warnings } = await this.inspect(options)
       return { valid: !errors.length, errors, warnings }
@@ -677,7 +699,7 @@ export class MusicEngine {
     }
   }
 
-  private async open(options: Load & { seed?: number }, source?: { data: ProjectData; midi?: MidiFile }) {
+  private async open(options: LoadOptions, source?: { data: ProjectData; midi?: MidiFile }) {
     const result = await this.inspect(options, source)
     if (result.errors.length)
       throw Error(result.errors.map((e) => e.file + ': ' + e.parameter + ' ' + e.message).join('\n'))
@@ -701,14 +723,14 @@ export class MusicEngine {
   }
 
   /** Load project resources and snapshot MIDI phrases. A supplied seed overrides the generated session seed. */
-  load(options: Load & { seed?: number }) {
+  load(options: LoadOptions) {
     return this.open(options)
   }
 
   /** Binds project data to a destination without writing files. Supplied MIDI requires a project MIDI path. */
-  create({ file, data, midi }: Load & { data: ProjectData; midi?: MidiFile }) {
+  async create({ file, data, midi, seed }: CreateOptions) {
     if (midi && !data.project.midi) throw Error('Specify project.midi for the new composition')
-    return this.open({ file }, { data, midi })
+    return this.open({ file, seed }, { data, midi })
   }
 
   /** Prepare a standalone SFZ instrument, including its output and sample bank. */

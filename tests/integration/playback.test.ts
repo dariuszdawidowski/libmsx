@@ -366,6 +366,7 @@ it('switches sections inside a live block, gates layers, and replays the same ti
   const midi = new MidiFile({ ppq: 4000, tracks: [track] })
   const song = await engine.create({
     file: 'adaptive.msx',
+    seed: 1994,
     midi,
     data: {
       version: 1,
@@ -375,6 +376,8 @@ it('switches sections inside a live block, gates layers, and replays the same ti
       generator: { keys: { patterns: ['a', 'b'], shuffle: 'band', minIntensity: 0.5 } },
     },
   })
+  expect(song.seed).toBe(1994)
+  expect(song.document.data.project.seed).toBe(42)
   expect(() => song.adapt({ group: 'none' })).toThrow(/group/)
   expect(() => song.adapt({ group: 'band', section: 3 })).toThrow(/section/)
   expect(() => song.adapt({ group: 'band', intensity: NaN })).toThrow(/intensity/)
@@ -405,4 +408,33 @@ it('switches sections inside a live block, gates layers, and replays the same ti
   song.clearCues()
   expect(song.generate().tracks[1].notes).toHaveLength(4)
   await engine.dispose()
+})
+
+it('applies explicit seeds to ordinary MIDI sessions and rejects invalid creation asynchronously', async () => {
+  const { engine, song } = await setup()
+  try {
+    await expect(
+      engine.create({
+        file: 'invalid.msx',
+        data: { version: 1, project: {}, track: {} },
+        midi: song.midi,
+      }),
+    ).rejects.toThrow(/project.midi/)
+    const copy = await engine.create({
+      file: 'ordinary.msx',
+      data: {
+        version: 1,
+        project: { midi: 'ordinary.mid', seed: 42 },
+        track: { keys: { midi: 0, instrument: 'bank.sfz' } },
+      },
+      midi: song.midi,
+      seed: 0,
+    })
+    expect(copy.seed).toBe(0)
+    await copy.save()
+    expect((await engine.load({ file: 'ordinary.msx' })).seed).toBe(42)
+    expect((await engine.load({ file: 'ordinary.msx', seed: 1994 })).seed).toBe(1994)
+  } finally {
+    await engine.dispose()
+  }
 })

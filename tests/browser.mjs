@@ -68,6 +68,25 @@ try {
   await page.evaluate(() => window.closeTest())
   console.log('Built package produces non-silent AudioWorklet output')
   if (existsSync('examples/Off-Center/off-center.msx')) {
+    // Check the monitor's real output node, not only the transport clock or the isolated test tone.
+    await page.evaluate(() => {
+      const connect = AudioWorkletNode.prototype.connect
+      AudioWorkletNode.prototype.connect = function (destination) {
+        const analyser = this.context.createAnalyser()
+        connect.call(this, analyser)
+        const pcm = new Float32Array(analyser.fftSize)
+        window.monitorContext = this.context
+        window.monitorPeak = () => {
+          analyser.getFloatTimeDomainData(pcm)
+          return pcm.reduce((peak, value) => Math.max(peak, Math.abs(value)), 0)
+        }
+        return connect.call(this, destination)
+      }
+    })
+    async function checkSignal() {
+      await page.waitForFunction(() => window.monitorPeak?.() > 0.01, null, { timeout: 5000 })
+      console.log(await page.textContent('#title'), 'peak', await page.evaluate(() => window.monitorPeak()))
+    }
     await page.click('form button')
     await page.waitForFunction(
       () =>
@@ -85,6 +104,22 @@ try {
     )
     assert.equal(await page.textContent('#status'), '')
     await page.waitForFunction(() => document.querySelector('#clock').textContent !== '0:00.00')
+    await checkSignal()
+    await page.waitForFunction(() => document.querySelector('#signal').textContent.includes('dBFS'))
+    await page.click('#route')
+    await page.waitForFunction(() => document.querySelector('#signal').textContent.includes('Media · running'))
+    await page.click('#play')
+    await page.waitForFunction(() => document.querySelector('#signal').textContent.includes('silent'))
+    await page.evaluate(() => window.monitorContext.suspend())
+    await page.click('#play')
+    await page.waitForFunction(
+      () =>
+        document.querySelector('#signal').textContent.includes('Media · running') &&
+        document.querySelector('#signal').textContent.includes('dBFS'),
+    )
+    await page.click('#route')
+    await page.waitForFunction(() => document.querySelector('#signal').textContent.includes('Direct · running'))
+    await checkSignal()
     assert.equal(await page.inputValue('#grid'), '0')
     await page.selectOption('#grid', '4')
     await page.click('#pads button')
@@ -140,6 +175,7 @@ try {
         document.querySelector('#state').textContent === 'playing' &&
         document.querySelector('#clock').textContent !== '0:00.00',
     )
+    await checkSignal()
     assert.ok(await page.isDisabled('[aria-label="piano pan"]'))
     await page.waitForFunction(() => Number(document.querySelector('[aria-label="pad gain"]').value) < -3)
     await page.click('[aria-label="echo solo"]')
@@ -153,6 +189,7 @@ try {
     await page.waitForFunction(() => document.querySelector('#title').textContent.includes('Endless radio'))
     await page.click('#play')
     await page.waitForFunction(() => document.querySelector('#phrases').textContent.includes('kick'))
+    await checkSignal()
     assert.match(await page.textContent('#phrases'), /^Chord [A-G]/)
     await page.selectOption('#section', '4')
     await page.fill('#intensity', '30')

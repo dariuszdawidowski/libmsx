@@ -9,7 +9,7 @@
   </head>
   <body>
     <header>
-      <strong>libmsx <small>/ 0.9.0</small></strong
+      <strong>libmsx <small>/ 1.0.0 · In development</small></strong
       ><span>SESSION MONITOR</span>
     </header>
     <form>
@@ -43,6 +43,10 @@
         <label><input id="loop" type="checkbox" disabled /> Loop</label>
         <label>In <input id="in" type="number" step="0.01" min="0" value="0" disabled /></label>
         <label>Out <input id="out" type="number" min="0" step="0.01" disabled /> s</label>
+      </div>
+      <div class="controls">
+        <button id="route" disabled aria-pressed="false">Use media output</button>
+        <output id="signal"></output>
       </div>
       <p id="phrases" hidden></p>
       <div id="adaptive" hidden>

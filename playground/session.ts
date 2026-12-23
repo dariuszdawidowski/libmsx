@@ -1,5 +1,6 @@
+import { MonitorOutput } from './output.js'
 import { Lane } from '../src/automation.js'
-import { MusicEngine, type Cue, type Song, type MixerSettings } from '../src/index.js'
+import { MusicEngine, WebAudioBackend, type Cue, type Song, type MixerSettings } from '../src/index.js'
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const input = (id: string) => el<HTMLInputElement>(id)
@@ -9,6 +10,9 @@ const play = el<HTMLButtonElement>('play'),
 let engine: MusicEngine | undefined,
   song: Song | undefined,
   animation = 0
+let output: MonitorOutput | undefined
+const route = el<HTMLButtonElement>('route')
+route.onclick = () => void output?.toggle().catch(report)
 let dragging = false
 let lastBar = 0
 const automation: ((frame: number) => void)[] = []
@@ -175,6 +179,7 @@ function display() {
   el('tempo').textContent = pos.bpm?.toFixed(1) ?? '—'
   if (t.endless && pos.seconds >= Number(seek.max)) seek.max = String(pos.seconds + t.duration.seconds)
   if (!dragging) seek.value = String(pos.seconds)
+  output?.draw()
   const stats = t.stats()
   el('device').textContent = [
     stats.sampleRate + ' Hz',
@@ -194,12 +199,14 @@ play.onclick = async () => {
     return
   }
   document.querySelector('audio')!.pause()
-  if (session.transport.state === 'paused') {
-    session.resume()
-    return
-  }
   play.disabled = true
   try {
+    if (session.transport.ready) await output?.resume()
+    if (song !== session) return
+    if (session.transport.state === 'paused') {
+      session.resume()
+      return
+    }
     await session.play()
     if (song !== session) return
     for (const child of document.querySelectorAll<HTMLButtonElement>('#pads button')) child.disabled = false
@@ -237,6 +244,8 @@ export function resetSession() {
   el('phrases').textContent = ''
   el('phrases').hidden = true
   automation.length = 0
+  output?.dispose()
+  output = undefined
   void engine?.dispose()
   engine = undefined
   song = undefined
@@ -253,7 +262,9 @@ export function resetSession() {
 
 /** Load metadata before the first gesture. AudioContext creation stays in the play handler. */
 export async function inspect(file: string, seed?: number, vary = true, onCue?: (cue: Cue) => void) {
-  const owner = (engine = new MusicEngine())
+  const monitor = (output = new MonitorOutput(route, el<HTMLOutputElement>('signal')))
+  const backend = new WebAudioBackend({ destination: (context) => monitor.connect(context) })
+  const owner = (engine = new MusicEngine({ backend }))
   const session = await owner.load({ file, seed })
   if (!vary) session.variations = false
   if (engine !== owner) return

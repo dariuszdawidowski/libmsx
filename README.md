@@ -1,23 +1,65 @@
 # libmsx
 
 A TypeScript music library for Node.js 22.12+ and modern browsers using ESM.
-Version 0.9.0 arranges MIDI patterns continuously, edits and sequences MIDI, plays SFZ voices into stereo PCM, mixes audio
+
+**1.0.0 is in development and has not been released.** The API may still change.
+
+libmsx arranges MIDI patterns continuously, edits and sequences MIDI, plays SFZ voices into stereo PCM, mixes audio
 tracks and buses, applies [insert effects](docs/formats.md#insert-effects) and supports live playback and offline WAV export. Offline work requires no audio device.
 
 Project files use the [`.msx` extension](docs/formats.md#toml-project-format-v1) and contain UTF-8 TOML.
 
-## Quick start
+## First beat
+
+Install the local development archive from its directory in a Node.js project.
+
+```sh
+npm install ./libmsx-1.0.0.tgz
+node node_modules/libmsx/examples/first-beat.mjs
+```
+
+The [example](examples/first-beat.mjs) creates a fresh directory, prints its
+name and writes a four-bar groove at 87 BPM. Open `beat.wav` to listen.
+Edit `beat.mid` or `kit.sfz` and load `beat.msx` to render another take.
+All three drum samples are synthesized locally. No device, optional peer or
+external assets are required. From the repository, run `npm pack` to build
+the archive or `npm run build` and `node examples/first-beat.mjs` to skip installation.
+
+```js
+import { MusicEngine } from 'libmsx'
+
+const engine = new MusicEngine()
+try {
+  const song = await engine.load({ file: process.argv[2] })
+  song.track('drums').gain = -3
+  await song.render({ file: 'remix.wav', end: { bar: 5 }, bitDepth: 24 })
+} finally {
+  await engine.dispose()
+}
+```
+
+Save this as `remix.mjs` and pass the generated project path as the first argument.
+The render overwrites `remix.wav` in the working directory. Browser hosts can
+use `renderToBuffer()` with the same timing options.
+
+## Repository playground
 
 From a checkout, run `npm ci` and `npm run build`. Use `npm run dev` for the
 Vite project inspector. Enter a project URL, choose **Inspect**, then **Play** for live playback. Try the mixer, loop controls and Off Center pads.
+If Play advances silently, check the signal next to **Use media output**.
+A changing dBFS value shows signal before the browser routes it to the device.
+**Use media output** sends the live mix through a media element without rendering
+a WAV. This path can add latency. Select **Use direct output** for low-latency
+pad monitoring. The displayed device latency excludes media buffering.
+
 With the optional Off Center assets installed, choose **Dub mix → Inspect → Play**
 to hear kick-triggered bass compression, filtered snare echoes and an automated
 piano pan. Solo the echo or room bus to hear just that return. The project is
-[examples/dub.msx](examples/dub.msx) and leaves the original mix untouched.
+`examples/dub.msx` and leaves the original mix untouched.
 
 Choose **Endless radio → Inspect → Play** to try [pattern sequencing](docs/api.md#pattern-sequencing).
-The [radio example](examples/radio.msx) combines the local assets with
-[three additional MIDI themes](examples/radio-variations.mid). Six four-bar sections
+The radio example (`examples/radio.msx`) combines the local assets with
+three additional MIDI themes (`examples/radio-variations.mid`). Six four-bar sections
 play in shuffled order. Bass, chords, leads and drum breaks change together
 while the hi-hat takes vary independently. Leave Seed blank for a fresh take on each inspection. The session displays the current phrases and keeps playing
 past the 16-bar export preview. Stop and Play repeat the same take.
@@ -50,12 +92,12 @@ import { MusicEngine } from 'libmsx'
 
 const engine = new MusicEngine()
 try {
-    const song = await engine.load({ file: './examples/Off-Center/off-center.msx' })
-    console.log(song.title, song.midi?.ppq, song.tracks)
-    await song.render({ file: "mix.wav", sampleRate: 44100, bitDepth: 24 })
-    console.log(engine.samples.stats())
+  const song = await engine.load({ file: './examples/Off-Center/off-center.msx' })
+  console.log(song.title, song.midi?.ppq, song.tracks)
+  await song.render({ file: 'mix.wav', sampleRate: 44100, bitDepth: 24 })
+  console.log(engine.samples.stats())
 } finally {
-    await engine.dispose()
+  await engine.dispose()
 }
 ```
 
@@ -93,7 +135,7 @@ import { MidiFile } from 'libmsx/midi'
 
 const midi = new MidiFile({ format: 0, ppq: 32640, bpm: 87 })
 midi.tracks[0].add({
-    note: 36, velocity: 112, start: { ticks: 3 }, duration: { ticks: 1200 }
+  note: 36, velocity: 112, start: { ticks: 3 }, duration: { ticks: 1200 }
 })
 console.log(midi.time({ ticks: 3 }))
 const bytes = midi.encode()
@@ -104,6 +146,8 @@ See the [API guide](docs/api.md), [project format](docs/formats.md#toml-project-
 
 ## Verification
 
+- `npm run check` checks types, runs Vitest, verifies the packed library and exercises Node audio.
+- `npm run test:package` installs the archive in an isolated consumer, checks the public exports and TypeScript declarations, rebundles with Vite and renders the example.
 - `npm run typecheck` checks the library, tests and playground.
 - `npm test` runs unit, integration and regression tests. The local Off Center
   suite skips when its MIDI file is absent.

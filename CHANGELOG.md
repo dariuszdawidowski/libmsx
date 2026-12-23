@@ -58,8 +58,8 @@
 - Added post-fader sends, wet return solo, external compressor detectors
   and cycle validation across the complete routing graph.
 - Added frame-accurate gain and pan automation with step and linear segments.
-- Added an alternate Dub mix for the optional Off Center session and automated
-  fader displays in the playground. Project format remains v1.
+- Added a Dub mix and automated fader displays in the playground.
+  Project format remains v1.
 
 ## 0.4.0
 
@@ -99,4 +99,4 @@
 - Added ESM data modules, strict TypeScript declarations and Vite inspector.
 - Added project v1 validation, file providers, MIDI timing, SFZ region compilation,
   WAV editing and a shared sample cache.
-- Added synthetic tests and optional Off Center regressions.
+- Added synthetic tests and regression tests for a reference recording.

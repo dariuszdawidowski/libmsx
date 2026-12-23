@@ -18,7 +18,7 @@ Syncopation comes from the placement of rests, accents and passing notes.
 | 29–32 | Outro resolving to D minor |
 
 The 28 mono WAVs are local 44.1 kHz, 16-bit copies derived from the supplied
-Off Center bank. Pitched samples have shortened, faded tails and cover nearby
+sample bank. Pitched samples have shortened, faded tails and cover nearby
 keys by transposition. The composition and arrangement are new. No reference
 mix or external asset directory is needed. Keep this folder together when moving it.
 The sample bank is excluded from npm. Check sample rights before redistribution.

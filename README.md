@@ -88,8 +88,7 @@ Pad grid defaults to Off. Select 1/8, 1/16 or 1/32 to hear hits on upcoming subd
 Choose **Render WAV**
 to listen to or download the finished mix. Choose **Render without effects**
 for a dry comparison. After both renders, switch between the two cached
-files at the current position. The player pauses when switching. The optional local Off Center
-session is excluded from Git and npm. Only the legacy projects at `examples/dub.msx` and `examples/radio.msx` and their optional regression tests still use it.
+files at the current position. The player pauses when switching.
 
 ```ts
 import { MusicEngine } from 'libmsx'
@@ -153,8 +152,8 @@ See the [API guide](docs/api.md), [project format](docs/formats.md#toml-project-
 - `npm run check` checks types, runs Vitest, verifies the packed library and exercises Node audio.
 - `npm run test:package` installs the archive in an isolated consumer, checks the public exports and TypeScript declarations, rebundles with Vite and renders the example.
 - `npm run typecheck` checks the library, tests and playground.
-- `npm test` runs unit, integration and regression tests. The local Off Center
-  suite skips when its MIDI file is absent.
+- `npm test` runs unit, integration and regression tests. The Night Line suite
+  checks all three arrangements using only the files in the example folder.
 - `npm run test:browser` builds the package and runs a headless smoke test using
   locally installed Google Chrome and Playwright Core.
 - `npm run test:node-audio` runs the Node worklet with a silent output.

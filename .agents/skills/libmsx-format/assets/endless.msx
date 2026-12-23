@@ -1,0 +1,71 @@
+mimetype = "application/msx+toml"
+version = 1
+
+# Copy beside the Night Line assets or replace the bindings with verified source intervals.
+[project]
+midi = "night-line.mid"
+bars = 12
+
+[track.bass]
+midi = 4
+instrument = "bass.sfz"
+gain = -11
+
+[track.keys]
+midi = 5
+instrument = "piano.sfz"
+gain = -14
+
+[harmony.a]
+chords = ["Dm9", "Dm9", "Gm9", "A7b9"]
+
+[harmony.b]
+chords = ["Bbmaj9", "Am7", "Gm9", "C9"]
+
+[harmony.c]
+chords = ["Fmaj9", "Em7b5", "Dm9", "G9"]
+
+[pattern.bassA]
+track = 4
+startBar = 5
+bars = 4
+harmony = "a"
+
+[pattern.keysA]
+track = 5
+startBar = 5
+bars = 4
+harmony = "a"
+
+[pattern.bassB]
+track = 4
+startBar = 9
+bars = 4
+harmony = "b"
+
+[pattern.keysB]
+track = 5
+startBar = 9
+bars = 4
+harmony = "b"
+
+[pattern.bassC]
+track = 4
+startBar = 13
+bars = 4
+harmony = "c"
+
+[pattern.keysC]
+track = 5
+startBar = 13
+bars = 4
+harmony = "c"
+
+[generator.bass]
+shuffle = "ensemble"
+patterns = ["bassA", "bassB", "bassC"]
+
+[generator.keys]
+shuffle = "ensemble"
+patterns = ["keysA", "keysB", "keysC"]
+minIntensity = 0.5

@@ -156,5 +156,6 @@ vite.config.ts.timestamp-*
 .nx/workspace-data
 .nx/migrate-runs
 
-# Custom
-examples/Off-Center/
+# Common
+.DS_Store
+Thumbs.db

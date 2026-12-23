@@ -45,30 +45,34 @@ use `renderToBuffer()` with the same timing options.
 ## Repository playground
 
 From a checkout, run `npm ci` and `npm run build`. Use `npm run dev` for the
-Vite project inspector. Enter a project URL, choose **Inspect**, then **Play** for live playback. Try the mixer, loop controls and Off Center pads.
+Vite project inspector. Enter a project URL, choose **Inspect**, then **Play** for live playback. The default [Night Line](examples/night-line/README.md) session is an 80-second,
+96 BPM instrumental with eight tracks, a straight sixteenth-note grid and four
+live drum pads. Copy the entire `examples/night-line` folder to use it elsewhere.
+The three monitor presets share one bank of 28 WAV files under 5 MB on disk.
+The inspector reports decoded Float32 memory separately.
+
 If Play advances silently, check the signal next to **Use media output**.
 A changing dBFS value shows signal before the browser routes it to the device.
 **Use media output** sends the live mix through a media element without rendering
 a WAV. This path can add latency. Select **Use direct output** for low-latency
 pad monitoring. The displayed device latency excludes media buffering.
 
-With the optional Off Center assets installed, choose **Dub mix → Inspect → Play**
+Choose **Dub mix → Inspect → Play**
 to hear kick-triggered bass compression, filtered snare echoes and an automated
 piano pan. Solo the echo or room bus to hear just that return. The project is
-`examples/dub.msx` and leaves the original mix untouched.
+`examples/night-line/dub.msx` and leaves the original mix untouched.
 
 Choose **Endless radio → Inspect → Play** to try [pattern sequencing](docs/api.md#pattern-sequencing).
-The radio example (`examples/radio.msx`) combines the local assets with
-three additional MIDI themes (`examples/radio-variations.mid`). Six four-bar sections
+The radio example (`examples/night-line/radio.msx`) uses the middle 24 bars of Night Line. Six four-bar sections
 play in shuffled order. Bass, chords, leads and drum breaks change together
-while the hi-hat takes vary independently. Leave Seed blank for a fresh take on each inspection. The session displays the current phrases and keeps playing
+with independent note choices on the straight grid. Leave Seed blank for a fresh take on each inspection. The session displays the current phrases and keeps playing
 past the 16-bar export preview. Stop and Play repeat the same take.
 
 To compare performances, enter **1994** in **Seed**, then **Inspect → Play**.
 The current chord appears next to the phrase names. The first four bars
-follow Abmaj9, Gm9, Gbmaj9 and Fm9. The [harmony guide](docs/formats.md#harmony)
+follow Bbmaj9, Am7, Gm9 and C9. The [harmony guide](docs/formats.md#harmony)
 controls the new pitches available to the bass and lead instruments.
-Listen for hi-hat replies and changes in the vibraphone line. Uncheck
+Listen for hi-hat accents and changes in the reed line. Uncheck
 **Note variations**, then repeat **Inspect → Play**. The section order and
 planned rests stay the same. A tilde marks a layer in variation mode.
 See [variation controls](docs/formats.md#phrase-cycles-and-note-variations).
@@ -85,14 +89,14 @@ Choose **Render WAV**
 to listen to or download the finished mix. Choose **Render without effects**
 for a dry comparison. After both renders, switch between the two cached
 files at the current position. The player pauses when switching. The optional local Off Center
-session is excluded from Git and npm.
+session is excluded from Git and npm. Only the legacy projects at `examples/dub.msx` and `examples/radio.msx` and their optional regression tests still use it.
 
 ```ts
 import { MusicEngine } from 'libmsx'
 
 const engine = new MusicEngine()
 try {
-  const song = await engine.load({ file: './examples/Off-Center/off-center.msx' })
+  const song = await engine.load({ file: './examples/night-line/night-line.msx' })
   console.log(song.title, song.midi?.ppq, song.tracks)
   await song.render({ file: 'mix.wav', sampleRate: 44100, bitDepth: 24 })
   console.log(engine.samples.stats())
@@ -105,27 +109,27 @@ The example uses a writable Node provider. For the browser, use
 `song.renderToBuffer()` and `WavCodec.encode({ sample })`. See [live playback](docs/api.md#live-playback) and [offline rendering](docs/api.md#offline-rendering).
 
 For live Node output, install the optional peer with `npm install node-web-audio-api`
-and run `node examples/play.mjs examples/Off-Center/off-center.msx` after building.
+and run `node examples/play.mjs examples/night-line/night-line.msx` after building.
 Press Ctrl+C to stop.
 
 To render from the repository after building:
 
 ```sh
-node examples/render.mjs examples/Off-Center/off-center.msx mix.wav
+node examples/render.mjs examples/night-line/night-line.msx mix.wav
 ```
 
 To try [MIDI editing](docs/api.md#midi-editing) and [stem export](docs/api.md#stem-export),
-run this example after building. It edits a copy in memory and writes three
+run this example after building. It edits a copy in memory and writes two
 aligned WAVs covering four bars. Use an empty output directory.
 
 ```sh
-node examples/production.mjs examples/Off-Center/off-center.msx ./stems
+node examples/production.mjs examples/night-line/night-line.msx ./stems
 ```
 
 To export a reproducible 32-bar MIDI arrangement with seed 1994, run
 
 ```sh
-node examples/generate.mjs examples/radio.msx take.mid 32 1994
+node examples/generate.mjs examples/night-line/radio.msx take.mid 32 1994
 ```
 
 Create MIDI without any external resources:
@@ -171,7 +175,7 @@ timer noise but can hide individual missed deadlines. Check playback on real
 devices too. This test cannot measure output latency or AudioWorklet dropouts.
 
 
-Run `npm run benchmark` with the local Off Center session, or
+Run `npm run benchmark` with Night Line, or
 `npm run benchmark -- path/to/project.msx` with your own project.
 The benchmark removes project inserts in memory and compares the same section
 with a fixed five-effect master chain on and off. It measures three passes per

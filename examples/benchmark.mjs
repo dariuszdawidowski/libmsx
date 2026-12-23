@@ -1,7 +1,7 @@
 import { MusicEngine } from 'libmsx'
 import { performance } from 'node:perf_hooks'
 
-const file = process.argv[2] ?? 'examples/Off-Center/off-center.msx'
+const file = process.argv[2] ?? 'examples/night-line/night-line.msx'
 const sampleRate = 48000,
   blockSize = 128
 const budget = (1000 * blockSize) / sampleRate

@@ -1,0 +1,412 @@
+mimetype = "application/msx+toml"
+version = 1
+
+[project]
+bars = 16
+title = "Endless radio · Night Line"
+genre = "Hip-Hop"
+midi = "night-line.mid"
+
+[master]
+panLaw = 0
+
+[[master.effect]]
+type = "saturation"
+drive = 0.12
+
+[[master.effect]]
+type = "limiter"
+ceiling = -1
+release = 90
+
+[track.kick]
+midi = 1
+instrument = "kick.sfz"
+gain = -5
+pan = 0
+
+[track.snare]
+midi = 2
+instrument = "snare.sfz"
+gain = -6
+pan = -0.04
+
+[track.hihat]
+midi = 3
+instrument = "hihat.sfz"
+gain = -8
+pan = 0.18
+
+[track.bass]
+midi = 4
+instrument = "bass.sfz"
+gain = -11
+pan = 0
+
+[track.piano]
+midi = 5
+instrument = "piano.sfz"
+gain = -14
+pan = -0.14
+send = [{ bus = "room", gain = -18 }]
+
+[track.vibes]
+midi = 6
+instrument = "vibes.sfz"
+gain = -11
+pan = 0.19
+send = [{ bus = "room", gain = -12 }]
+
+[track.reed]
+midi = 7
+instrument = "reed.sfz"
+gain = -13
+pan = -0.12
+send = [{ bus = "room", gain = -12 }]
+
+[track.pad]
+midi = 8
+instrument = "pad.sfz"
+gain = -20
+pan = 0.08
+
+[[bus.room.effect]]
+type = "reverb"
+decay = 1.15
+mix = 1
+
+[harmony.Pocket]
+chords = ["Dm9","Dm9","Gm9","A7b9"]
+
+[harmony.Bridge]
+chords = ["Bbmaj9","Am7","Gm9","C9"]
+
+[harmony.Half]
+chords = ["Fmaj9","Em7b5","Dm9","G9"]
+
+[harmony.Brass]
+chords = ["Gm9","C9","Fmaj9","A7b9"]
+
+[harmony.Night]
+chords = ["Bbmaj9","Gm9","Am7","Dm9"]
+
+[harmony.Hook]
+chords = ["Dm9","Bbmaj9","Gm9","A7b9"]
+
+[pattern.kickPocket]
+track = 1
+startBar = 5
+bars = 4
+
+[pattern.kickBridge]
+track = 1
+startBar = 9
+bars = 4
+
+[pattern.kickHalf]
+track = 1
+startBar = 13
+bars = 4
+
+[pattern.kickBrass]
+track = 1
+startBar = 17
+bars = 4
+
+[pattern.kickNight]
+track = 1
+startBar = 21
+bars = 4
+
+[pattern.kickHook]
+track = 1
+startBar = 25
+bars = 4
+
+[generator.kick]
+patterns = ["kickPocket","kickBridge","kickHalf","kickBrass","kickNight","kickHook"]
+shuffle = "band"
+minIntensity = 0
+variation = { velocity = 5 }
+
+[pattern.snarePocket]
+track = 2
+startBar = 5
+bars = 4
+
+[pattern.snareBridge]
+track = 2
+startBar = 9
+bars = 4
+
+[pattern.snareHalf]
+track = 2
+startBar = 13
+bars = 4
+
+[pattern.snareBrass]
+track = 2
+startBar = 17
+bars = 4
+
+[pattern.snareNight]
+track = 2
+startBar = 21
+bars = 4
+
+[pattern.snareHook]
+track = 2
+startBar = 25
+bars = 4
+
+[generator.snare]
+patterns = ["snarePocket","snareBridge","snareHalf","snareBrass","snareNight","snareHook"]
+shuffle = "band"
+minIntensity = 0.15
+variation = { velocity = 5 }
+
+[pattern.hihatPocket]
+track = 3
+startBar = 5
+bars = 4
+
+[pattern.hihatBridge]
+track = 3
+startBar = 9
+bars = 4
+
+[pattern.hihatHalf]
+track = 3
+startBar = 13
+bars = 4
+
+[pattern.hihatBrass]
+track = 3
+startBar = 17
+bars = 4
+
+[pattern.hihatNight]
+track = 3
+startBar = 21
+bars = 4
+
+[pattern.hihatHook]
+track = 3
+startBar = 25
+bars = 4
+
+[generator.hihat]
+patterns = ["hihatPocket","hihatBridge","hihatHalf","hihatBrass","hihatNight","hihatHook"]
+shuffle = "band"
+minIntensity = 0
+variation = { velocity = 5, probability = 0.8, protect = 90 }
+
+[pattern.bassPocket]
+track = 4
+startBar = 5
+bars = 4
+harmony = "Pocket"
+
+[pattern.bassBridge]
+track = 4
+startBar = 9
+bars = 4
+harmony = "Bridge"
+
+[pattern.bassHalf]
+track = 4
+startBar = 13
+bars = 4
+harmony = "Half"
+
+[pattern.bassBrass]
+track = 4
+startBar = 17
+bars = 4
+harmony = "Brass"
+
+[pattern.bassNight]
+track = 4
+startBar = 21
+bars = 4
+harmony = "Night"
+
+[pattern.bassHook]
+track = 4
+startBar = 25
+bars = 4
+harmony = "Hook"
+
+[generator.bass]
+patterns = ["bassPocket","bassBridge","bassHalf","bassBrass","bassNight","bassHook"]
+shuffle = "band"
+minIntensity = 0.25
+variation = { velocity = 5, melody = 0.18, low = 28, high = 49, protect = 110 }
+
+[pattern.pianoPocket]
+track = 5
+startBar = 5
+bars = 4
+harmony = "Pocket"
+
+[pattern.pianoBridge]
+track = 5
+startBar = 9
+bars = 4
+harmony = "Bridge"
+
+[pattern.pianoHalf]
+track = 5
+startBar = 13
+bars = 4
+harmony = "Half"
+
+[pattern.pianoBrass]
+track = 5
+startBar = 17
+bars = 4
+harmony = "Brass"
+
+[pattern.pianoNight]
+track = 5
+startBar = 21
+bars = 4
+harmony = "Night"
+
+[pattern.pianoHook]
+track = 5
+startBar = 25
+bars = 4
+harmony = "Hook"
+
+[generator.piano]
+patterns = ["pianoPocket","pianoBridge","pianoHalf","pianoBrass","pianoNight","pianoHook"]
+shuffle = "band"
+minIntensity = 0.45
+variation = { velocity = 5 }
+
+[pattern.vibesPocket]
+track = 6
+startBar = 5
+bars = 4
+harmony = "Pocket"
+
+[pattern.vibesBridge]
+track = 6
+startBar = 9
+bars = 4
+harmony = "Bridge"
+
+[pattern.vibesHalf]
+track = 6
+startBar = 13
+bars = 4
+harmony = "Half"
+
+[pattern.vibesBrass]
+track = 6
+startBar = 17
+bars = 4
+harmony = "Brass"
+
+[pattern.vibesNight]
+track = 6
+startBar = 21
+bars = 4
+harmony = "Night"
+
+[pattern.vibesHook]
+track = 6
+startBar = 25
+bars = 4
+harmony = "Hook"
+
+[generator.vibes]
+patterns = ["vibesPocket","vibesBridge","vibesHalf","vibesBrass","vibesNight","vibesHook"]
+shuffle = "band"
+minIntensity = 0.75
+variation = { velocity = 5, melody = 0.4, low = 64, high = 80, probability = 0.9, protect = 110 }
+
+[pattern.reedPocket]
+track = 7
+startBar = 5
+bars = 4
+harmony = "Pocket"
+
+[pattern.reedBridge]
+track = 7
+startBar = 9
+bars = 4
+harmony = "Bridge"
+
+[pattern.reedHalf]
+track = 7
+startBar = 13
+bars = 4
+harmony = "Half"
+
+[pattern.reedBrass]
+track = 7
+startBar = 17
+bars = 4
+harmony = "Brass"
+
+[pattern.reedNight]
+track = 7
+startBar = 21
+bars = 4
+harmony = "Night"
+
+[pattern.reedHook]
+track = 7
+startBar = 25
+bars = 4
+harmony = "Hook"
+
+[generator.reed]
+patterns = ["reedPocket","reedBridge","reedHalf","reedBrass","reedNight","reedHook"]
+shuffle = "band"
+minIntensity = 0.75
+variation = { velocity = 5, melody = 0.4, low = 64, high = 80, probability = 0.9, protect = 110 }
+
+[pattern.padPocket]
+track = 8
+startBar = 5
+bars = 4
+harmony = "Pocket"
+
+[pattern.padBridge]
+track = 8
+startBar = 9
+bars = 4
+harmony = "Bridge"
+
+[pattern.padHalf]
+track = 8
+startBar = 13
+bars = 4
+harmony = "Half"
+
+[pattern.padBrass]
+track = 8
+startBar = 17
+bars = 4
+harmony = "Brass"
+
+[pattern.padNight]
+track = 8
+startBar = 21
+bars = 4
+harmony = "Night"
+
+[pattern.padHook]
+track = 8
+startBar = 25
+bars = 4
+harmony = "Hook"
+
+[generator.pad]
+patterns = ["padPocket","padBridge","padHalf","padBrass","padNight","padHook"]
+shuffle = "band"
+minIntensity = 0.45
+variation = { velocity = 5 }

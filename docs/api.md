@@ -242,7 +242,7 @@ engine is closed by `engine.dispose()`.
 import { MusicEngine } from 'libmsx'
 
 const engine = new MusicEngine({ latency: 'interactive', polyphony: 128 })
-const song = await engine.load({ file: '/music/off-center.msx' })
+const song = await engine.load({ file: '/music/night-line.msx' })
 const unsubscribe = song.transport.on((event) => {
   if (event === 'error') console.error(song.transport.error)
 })
@@ -401,7 +401,7 @@ until the promise settles. No project references are rewritten.
 import { MusicEngine } from 'libmsx'
 
 const engine = new MusicEngine()
-const song = await engine.load({ file: 'examples/radio.msx', seed: 1994 })
+const song = await engine.load({ file: 'examples/night-line/radio.msx', seed: 1994 })
 console.log(song.seed, song.phrase({ track: 'kick', bar: 8 }))
 await song.generate({ bars: 32 }).save({ file: 'take.mid' })
 await song.render({ file: 'take.wav', end: { bar: 33 } })
@@ -458,7 +458,7 @@ musical material. This version does not infer chords or transpose phrases.
 ### Comparing performances
 
 ```ts
-const song = await engine.load({ file: 'examples/radio.msx', seed: 1994 })
+const song = await engine.load({ file: 'examples/night-line/radio.msx', seed: 1994 })
 const phrase = song.phrase({ track: 'vibes', bar: 5 })
 console.log(phrase.id, phrase.mode, phrase.events)
 const varied = song.generate({ bars: 16 })
@@ -503,7 +503,7 @@ the guide even during a rest or when variations are disabled.
 ### Adaptive playback
 
 ```ts
-const song = await engine.load({ file: 'examples/radio.msx', seed: 1994 })
+const song = await engine.load({ file: 'examples/night-line/radio.msx', seed: 1994 })
 song.adapt({ group: 'band', section: 4, intensity: 0.3, bar: 1 })
 song.adapt({ group: 'band', section: 4, intensity: 1, bar: 5 })
 song.adapt({ group: 'band', section: 'auto', bar: 9 })

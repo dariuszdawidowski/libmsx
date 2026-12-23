@@ -1,0 +1,7 @@
+<group> loop_mode=no_loop ampeg_release=0.17
+<region> lokey=44 hikey=50 pitch_keycenter=48 sample=samples/piano-48.wav
+<region> lokey=51 hikey=55 pitch_keycenter=53 sample=samples/piano-53.wav
+<region> lokey=56 hikey=60 pitch_keycenter=58 sample=samples/piano-58.wav
+<region> lokey=61 hikey=64 pitch_keycenter=62 sample=samples/piano-62.wav
+<region> lokey=65 hikey=69 pitch_keycenter=67 sample=samples/piano-67.wav
+<region> lokey=70 hikey=75 pitch_keycenter=71 sample=samples/piano-71.wav

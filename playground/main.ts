@@ -58,7 +58,7 @@ const take = document.querySelector<HTMLElement>('#take')!
 const seedInput = document.querySelector<HTMLInputElement>('#seed')!
 const variations = document.querySelector<HTMLInputElement>('#variations')!
 example.onchange = () => {
-  take.hidden = example.value !== '/examples/radio.msx'
+  take.hidden = !example.value.endsWith('/radio.msx')
   seedInput.value = ''
   variations.checked = true
   form.querySelector('input')!.value = example.value

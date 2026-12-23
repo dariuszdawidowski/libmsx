@@ -1,0 +1,4 @@
+<group> loop_mode=no_loop ampeg_release=0.11
+<region> lokey=63 hikey=69 pitch_keycenter=67 sample=samples/reed-67.wav
+<region> lokey=70 hikey=74 pitch_keycenter=72 sample=samples/reed-72.wav
+<region> lokey=75 hikey=81 pitch_keycenter=77 sample=samples/reed-77.wav

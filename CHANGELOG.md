@@ -2,6 +2,9 @@
 
 ## 1.0.0 (unreleased)
 
+- Made Night Line the default monitor project, with a straight 96 BPM arrangement,
+  a dub mix and an adaptive radio version sharing one portable sample bank.
+
 - Stabilized all 11 ESM entry points and added explicit engine, project creation,
   validation, WAV render and phrase types. The project schema remains version 1.
 - MusicEngine.create accepts a session seed. Explicit seeds now also apply to

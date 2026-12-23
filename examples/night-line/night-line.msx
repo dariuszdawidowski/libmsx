@@ -1,0 +1,75 @@
+mimetype = "application/msx+toml"
+version = 1
+
+[project]
+title = "Night Line"
+genre = "Hip-Hop"
+midi = "night-line.mid"
+
+[master]
+panLaw = 0
+
+[[master.effect]]
+type = "saturation"
+drive = 0.12
+
+[[master.effect]]
+type = "limiter"
+ceiling = -1
+release = 90
+
+[track.kick]
+midi = 1
+instrument = "kick.sfz"
+gain = -5
+pan = 0
+
+[track.snare]
+midi = 2
+instrument = "snare.sfz"
+gain = -6
+pan = -0.04
+
+[track.hihat]
+midi = 3
+instrument = "hihat.sfz"
+gain = -8
+pan = 0.18
+
+[track.bass]
+midi = 4
+instrument = "bass.sfz"
+gain = -11
+pan = 0
+
+[track.piano]
+midi = 5
+instrument = "piano.sfz"
+gain = -14
+pan = -0.14
+send = [{ bus = "room", gain = -18 }]
+
+[track.vibes]
+midi = 6
+instrument = "vibes.sfz"
+gain = -11
+pan = 0.19
+send = [{ bus = "room", gain = -12 }]
+
+[track.reed]
+midi = 7
+instrument = "reed.sfz"
+gain = -13
+pan = -0.12
+send = [{ bus = "room", gain = -12 }]
+
+[track.pad]
+midi = 8
+instrument = "pad.sfz"
+gain = -20
+pan = 0.08
+
+[[bus.room.effect]]
+type = "reverb"
+decay = 1.15
+mix = 1

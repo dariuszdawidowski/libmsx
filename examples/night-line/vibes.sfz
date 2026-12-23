@@ -1,0 +1,6 @@
+<group> loop_mode=no_loop ampeg_release=0.22
+<region> lokey=58 hikey=64 pitch_keycenter=62 sample=samples/vibes-62.wav
+<region> lokey=65 hikey=69 pitch_keycenter=67 sample=samples/vibes-67.wav
+<region> lokey=70 hikey=74 pitch_keycenter=72 sample=samples/vibes-72.wav
+<region> lokey=75 hikey=79 pitch_keycenter=77 sample=samples/vibes-77.wav
+<region> lokey=80 hikey=85 pitch_keycenter=81 sample=samples/vibes-81.wav

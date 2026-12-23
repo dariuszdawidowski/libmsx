@@ -1,7 +1,7 @@
 import { MusicEngine } from 'libmsx'
 
 const [, , file, directory] = process.argv
-if (!file || !directory) throw Error('Usage: node examples/production.mjs off-center.msx output-directory')
+if (!file || !directory) throw Error('Usage: node examples/production.mjs project.msx output-directory')
 
 const engine = new MusicEngine()
 try {
@@ -18,7 +18,11 @@ try {
   hats.swing({ grid, ratio: 0.55 })
   const files = await song.renderStems({
     directory,
-    groups: { drums: ['kick', 'snare', 'hihat'], music: ['bass', 'piano', 'vibes', 'reed', 'pad'], noise: ['noise'] },
+    groups: {
+      drums: ['kick', 'snare', 'hihat'],
+      music: ['bass', 'piano', 'vibes', 'reed', 'pad'],
+      ...(song.tracks.includes('noise') ? { noise: ['noise'] } : {}),
+    },
     end: { bar: 5 },
     bitDepth: 24,
   })

@@ -1,0 +1,3 @@
+<group> loop_mode=one_shot
+<region> key=38 sample=samples/snare-38.wav
+<region> key=40 sample=samples/snare-40.wav

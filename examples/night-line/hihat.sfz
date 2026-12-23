@@ -1,0 +1,4 @@
+<group> loop_mode=one_shot
+<region> key=42 group=1 sample=samples/hihat-42.wav
+<region> key=46 off_by=1 sample=samples/hihat-46.wav
+<region> key=49 group=1 sample=samples/hihat-49.wav

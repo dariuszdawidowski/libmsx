@@ -1,0 +1,6 @@
+<group> loop_mode=no_loop ampeg_release=0.045
+<region> lokey=25 hikey=31 pitch_keycenter=29 sample=samples/bass-29.wav
+<region> lokey=32 hikey=36 pitch_keycenter=34 sample=samples/bass-34.wav
+<region> lokey=37 hikey=40 pitch_keycenter=38 sample=samples/bass-38.wav
+<region> lokey=41 hikey=46 pitch_keycenter=43 sample=samples/bass-43.wav
+<region> lokey=47 hikey=53 pitch_keycenter=49 sample=samples/bass-49.wav

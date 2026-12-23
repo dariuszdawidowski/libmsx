@@ -1,0 +1,4 @@
+<group> loop_mode=no_loop ampeg_release=0.34
+<region> lokey=61 hikey=68 pitch_keycenter=65 sample=samples/pad-65.wav
+<region> lokey=69 hikey=74 pitch_keycenter=72 sample=samples/pad-72.wav
+<region> lokey=75 hikey=81 pitch_keycenter=77 sample=samples/pad-77.wav

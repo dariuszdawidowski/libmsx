@@ -1,7 +1,6 @@
 import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
 const server = await createServer({ server: { host: '127.0.0.1', port: 0 } })
 await server.listen()
 let browser
@@ -67,7 +66,7 @@ try {
   }
   await page.evaluate(() => window.closeTest())
   console.log('Built package produces non-silent AudioWorklet output')
-  if (existsSync('examples/Off-Center/off-center.msx')) {
+  {
     // Check the monitor's real output node, not only the transport clock or the isolated test tone.
     await page.evaluate(() => {
       const connect = AudioWorkletNode.prototype.connect
@@ -94,7 +93,7 @@ try {
         document.querySelector('pre').textContent.includes('Error'),
     )
     const text = await page.textContent('pre')
-    assert.match(text, /88 WAV files/)
+    assert.match(text, /28 WAV files/)
     console.log(text)
     await page.click('#play')
     await page.waitForFunction(
@@ -156,7 +155,7 @@ try {
       { timeout: 60000 },
     )
     const duration = await page.locator('audio').evaluate((audio) => audio.duration)
-    assert.ok(Math.abs(duration - 4954406 / 44100) < 0.001)
+    assert.ok(Math.abs(duration - 80) < 0.001)
     console.log('Rendered WAV duration', duration)
     const wet = await page.locator('audio').getAttribute('src')
     await page.click('#dry')
@@ -166,7 +165,7 @@ try {
     assert.notEqual(await page.locator('audio').getAttribute('src'), wet)
     await page.click('#render')
     assert.equal(await page.locator('audio').getAttribute('src'), wet)
-    await page.selectOption('#example', '/examples/dub.msx')
+    await page.selectOption('#example', '/examples/night-line/dub.msx')
     await page.click('form button')
     await page.waitForFunction(() => document.querySelector('#title').textContent.includes('Dub mix'))
     await page.click('#play')
@@ -183,7 +182,7 @@ try {
     assert.equal(await page.textContent('#status'), '')
     console.log('Dub mix worklet and return solo passed')
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.selectOption('#example', '/examples/radio.msx')
+    await page.selectOption('#example', '/examples/night-line/radio.msx')
     await page.fill('#seed', '1994')
     await page.click('form button')
     await page.waitForFunction(() => document.querySelector('#title').textContent.includes('Endless radio'))

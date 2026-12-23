@@ -1,0 +1,2 @@
+<group> loop_mode=one_shot
+<region> key=36 sample=samples/kick-36.wav

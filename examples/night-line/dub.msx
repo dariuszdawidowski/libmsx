@@ -1,10 +1,10 @@
 mimetype = "application/msx+toml"
 version = 1
 
-# Alternate mix using the optional local Off Center session.
+# Alternate mix sharing the Night Line MIDI file and sample bank.
 [project]
-title = "Off Center · Dub mix"
-midi = "Off-Center/Off-Center-SFZ.mid"
+title = "Night Line · Dub mix"
+midi = "night-line.mid"
 
 [master]
 panLaw = 0
@@ -20,23 +20,27 @@ release = 100
 
 [track.kick]
 midi = 1
-instrument = "Off-Center/Instruments/01-Kick.sfz"
+instrument = "kick.sfz"
+gain = -5
 bus = "drums"
 
 [track.snare]
 midi = 2
-instrument = "Off-Center/Instruments/02-Snare.sfz"
+instrument = "snare.sfz"
+gain = -6
 bus = "drums"
 send = [{ bus = "echo", gain = -13 }]
 
 [track.hihat]
 midi = 3
-instrument = "Off-Center/Instruments/03-HiHat.sfz"
+instrument = "hihat.sfz"
+gain = -8
 bus = "drums"
 
 [track.bass]
 midi = 4
-instrument = "Off-Center/Instruments/04-Bass.sfz"
+instrument = "bass.sfz"
+gain = -11
 
 [[track.bass.effect]]
 type = "compressor"
@@ -48,7 +52,8 @@ release = 165
 
 [track.piano]
 midi = 5
-instrument = "Off-Center/Instruments/05-Electric-Piano.sfz"
+instrument = "piano.sfz"
+gain = -14
 send = [{ bus = "room", gain = -10 }]
 
 [[track.piano.effect]]
@@ -59,30 +64,29 @@ depth = 1.2
 [track.piano.automation]
 pan = [
   { ticks = 0, value = -0.5 },
-  { ticks = 130560, value = 0.5 },
-  { ticks = 261120, value = 0 },
+  { ticks = 3840, value = 0.5 },
+  { ticks = 7680, value = 0 },
 ]
 
 [track.vibes]
 midi = 6
-instrument = "Off-Center/Instruments/06-Vibes.sfz"
+instrument = "vibes.sfz"
+gain = -11
 send = [{ bus = "echo", gain = -9 }]
 
 [track.reed]
 midi = 7
-instrument = "Off-Center/Instruments/07-Reed.sfz"
+instrument = "reed.sfz"
+gain = -13
 send = [{ bus = "room", gain = -8 }]
 
 [track.pad]
 midi = 8
-instrument = "Off-Center/Instruments/08-Pad.sfz"
+instrument = "pad.sfz"
+gain = -20
 
 [track.pad.automation]
-gain = [{ seconds = 0, value = -24 }, { seconds = 6, value = -3 }]
-
-[track.noise]
-audio = "Off-Center/09-Noise.wav"
-gain = -6
+gain = [{ seconds = 0, value = -36 }, { seconds = 6, value = -19 }]
 
 [[bus.drums.effect]]
 type = "bitcrusher"
@@ -99,7 +103,7 @@ frequency = 3800
 
 [[bus.echo.effect]]
 type = "delay"
-time = 517.241
+time = 468.75
 feedback = 0.4
 mix = 1
 

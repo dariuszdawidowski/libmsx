@@ -35,6 +35,8 @@ mix settings and pattern selection in UTF-8 TOML. Use relative paths for
 portable bundles. Never quantize, transpose, humanize or add random timing
 solely to satisfy the format.
 
+For MIDI you author or export, include [General MIDI fallback programs](references/project.md#general-midi-fallback) so the score can be auditioned in a standalone MIDI editor.
+
 If inputs are missing, distinguish a schema example from a playable project.
 Identify unresolved files and bindings. If only a text response is possible,
 provide the requested TOML and a separate resource manifest when useful.

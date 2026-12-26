@@ -57,6 +57,21 @@ embedded note lists and invented keys such as bpm, loop, endless or quantize.
   Use mono or stereo WAV, PCM 8/16/24/32 or float32. Inspect unsupported
   SFZ opcode warnings. A mapped key can still be silent at a given velocity.
 
+## General MIDI fallback
+
+- Set a General MIDI Program Change at tick zero on each authored instrument
+  channel before its first note. Choose the closest GM sound to the SFZ
+  instrument or sampled phrase. GM program tables often number patches 1–128,
+  while MIDI encodes 0–127.
+- Put GM drum events on channel 10 (encoded as 9) and use the standard GM
+  percussion keys. When remapping an existing channel or key, update the
+  affected MIDI events, MSX channel filters and SFZ mappings together. Preserve
+  note timing, velocities and the intended libmsx sample playback.
+- Program changes provide an approximate audition in external MIDI software.
+  The MIDI bank imports in source order. The MSX project defines sample
+  bindings, mix and generated section order. After retrofitting fallback
+  metadata, verify MIDI events and libmsx playback independently.
+
 ## Mixing
 
 Track and bus fields include name, gain (−120 to +24 dB), pan (−1 to 1),
